@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NewMed Stock Count - ระบบนับสต๊อกสินค้าเรียลไทม์</title>
+  <meta name="description" content="แอปพลิเคชันนับสต๊อกสินค้าแบบหลายผู้ใช้งาน (Multi-user Real-time Stock Count) ปลอดภัย รวดเร็ว และใช้งานง่ายผ่านอุปกรณ์เคลื่อนที่">
+  <link rel="stylesheet" href="index.css">
+  
+  <!-- SheetJS for client-side Excel Import/Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- HTML5 QR Code Scanner for Mobile Camera Scanning -->
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+</head>
+<body>
+
+  <!-- 1. LOGIN SCREEN -->
+  <div id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-logo">
+        <img src="logo.jpg" alt="NewMed Logo" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 12px; box-shadow: var(--shadow-md);">
+        <h1>NewMed Stock Count</h1>
+        <p>ระบบนับสต๊อกสินค้าคลังยาแบบเรียลไทม์</p>
+      </div>
+      
+      <form id="loginForm" onsubmit="event.preventDefault();">
+        <div class="form-group">
+          <label for="usernameInput">ชื่อพนักงาน / รหัสพนักงาน</label>
+          <input type="text" id="usernameInput" class="input-field" placeholder="กรอกชื่อผู้ใช้งาน..." required autocomplete="username">
+        </div>
+        
+        <div class="form-group">
+          <label>บทบาทหน้าที่ (Role)</label>
+          <div class="role-selector">
+            <button type="button" id="roleUserBtn" class="role-btn active" onclick="setLoginRole('user')">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
+              <span>User (พนักงานนับ)</span>
+            </button>
+            <button type="button" id="roleAdminBtn" class="role-btn" onclick="setLoginRole('admin')">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path></svg>
+              <span>Admin (ผู้ดูแลระบบ)</span>
+            </button>
+          </div>
+        </div>
+        
+        <div class="form-group" id="pinCodeGroup" style="display: none;">
+          <label for="pinInput">รหัสผ่านสำหรับ Admin (ใส่ 1234)</label>
+          <input type="password" id="pinInput" class="input-field" placeholder="กรอกรหัสผ่าน Admin..." autocomplete="current-password">
+        </div>
+        
+        <button type="submit" id="submitLoginBtn" class="btn-primary">เข้าสู่ระบบ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. MAIN APPLICATION CONTENT -->
+  <div id="appScreen" style="display: none;">
+    <header class="app-header">
+      <div class="brand">
+        <img src="logo.jpg" alt="NewMed Logo" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;">
+        <span class="brand-title">NewMed Stock Count</span>
+      </div>
+      
+      <div class="user-info">
+        <span id="headerUserDisplay" class="stamp-user">พนักงาน: </span>
+        <span id="headerRoleBadge" class="user-badge">User</span>
+        <button id="logoutBtn" class="btn-logout" onclick="logout()">ออกจากระบบ</button>
+      </div>
+    </header>
+
+    <div class="app-container">
+      
+      <!-- Real-time Count Phase Indicator -->
+      <div id="phaseBanner" class="phase-banner">
+        <div>
+          <span>สถานะการนับรอบปัจจุบัน: </span>
+          <span id="activePhaseDisplay" class="phase-tag">นับครั้งที่ 1</span>
+        </div>
+        <div id="phaseLockDisplay">
+          <span class="lock-badge unlocked" id="activePhaseLockBadge">
+            <svg style="width: 14px; height:14px; fill:currentColor" viewBox="0 0 24 24"><path d="M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6-5c1.66 0 3 1.34 3 3v2H9V6c0-1.66 1.34-3 3-3zm6 15H6V10h12v10z"/></svg>
+            เปิดให้นับสต๊อก
+          </span>
+        </div>
+      </div>
+
+      <!-- Navigation tabs -->
+      <nav class="nav-tabs" id="appNavigation">
+        <button id="tabStockCount" class="tab-btn active" onclick="switchTab('stockCount')">📋 หน้าจอนับสต๊อกสินค้า</button>
+        <button id="tabDashboard" class="tab-btn" onclick="switchTab('dashboard')">📊 แดชบอร์ด & รายงานสรุป</button>
+        <button id="tabAdminPanel" class="tab-btn" onclick="switchTab('adminPanel')" style="display: none;">⚙️ การจัดการและส่งออกข้อมูล (Admin)</button>
+      </nav>
+
+      <!-- TAB 1: STOCK COUNT WORKSPACE -->
+      <section id="sectStockCount" class="slide-up">
+        
+        <!-- Search and Global Controls -->
+        <div class="search-bar-container">
+          <div class="search-input-wrapper">
+            <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+            </svg>
+            <input type="text" id="skuSearchField" class="input-field search-field" placeholder="ค้นหาตามรหัสสินค้า (SKU) หรือชื่อสินค้า..." oninput="handleSearch()">
+          </div>
+          <button class="btn btn-outline" onclick="openScanner()">
+            <svg style="width: 18px; height:18px; fill:currentColor" viewBox="0 0 24 24"><path d="M4 4h7V2H4c-1.1 0-2 .9-2 2v7h2V4zm6 9l-4 4h3v5h2v-5h3l-4-4zM20 2h-7v2h7v7h2V4c0-1.1-.9-2-2-2zm0 18h-7v2h7c1.1 0 2-.9 2-2v-7h-2v7zM4 13H2v7c0 1.1.9 2 2 2h7v-2H4v-7z"/></svg>
+            สแกนกล้อง
+          </button>
+        </div>
+
+        <div class="workspace-controls">
+          <!-- Selection Filter Type -->
+          <div>
+            <label style="display:block; margin-bottom:6px; font-weight:600;">เลือกเงื่อนไขในการดึงข้อมูลสินค้า:</label>
+            <div class="filter-mode-switch">
+              <button id="filterModeLoc" class="filter-mode-btn active" onclick="setFilterMode('location')">นับตาม Location (สถานที่เก็บ)</button>
+              <button id="filterModeAlpha" class="filter-mode-btn" onclick="setFilterMode('alphabet')">นับตาม ตัวอักษรตัวแรก</button>
+            </div>
+          </div>
+
+          <!-- Dynamic selections will render here -->
+          <div id="filterSelectionArea" class="filter-selection">
+            <!-- Location drop down or Letter buttons will be generated by app.js -->
+            <label for="locFilterDropdown" id="locFilterLabel" style="font-weight: 500;">เลือกสถานที่:</label>
+            <select id="locFilterDropdown" class="input-field" style="max-width:320px;" onchange="handleFilterChange()">
+              <option value="">-- เลือก Location --</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Product Count List Grid -->
+        <main class="product-list-container" id="productList">
+          <!-- Dynamic product cards will be generated by app.js -->
+          <div class="panel-card" style="text-align: center; color: var(--text-muted);">
+            กรุณาเลือกสถานที่ (Location) หรือตัวอักษรเพื่อเริ่มการนับสต๊อก
+          </div>
+        </main>
+      </section>
+
+      <!-- TAB 2: DASHBOARD & SUMMARY REPORT -->
+      <section id="sectDashboard" class="slide-up" style="display: none;">
+        
+        <!-- Live Dashboard summary boxes -->
+        <div class="dashboard-grid">
+          <div class="stat-card primary" id="cardCounted" onclick="setDashCardFilter('counted')">
+            <span class="stat-title">📋 นับสินค้าแล้ว (รายการ)</span>
+            <span id="dashCountedUnique" class="stat-value">0 / 0</span>
+            <div class="stat-sub">คิดเป็น <span id="dashCountedPercent">0</span>% ของสินค้าทั้งหมด</div>
+          </div>
+          <div class="stat-card warning" id="cardRemaining" onclick="setDashCardFilter('remaining')">
+            <span class="stat-title">⏳ สินค้าค้างนับ (รายการ)</span>
+            <span id="dashRemainingUnique" class="stat-value">0</span>
+            <div class="stat-sub">อยู่ระหว่างดำเนินการ</div>
+          </div>
+          <div class="stat-card danger" id="cardDiscrepancy" onclick="setDashCardFilter('discrepancy')">
+            <span class="stat-title">⚠️ สินค้าที่ยอด ขาด/เกิน</span>
+            <span id="dashDiscrepancyCount" class="stat-value">0</span>
+            <div class="stat-sub">ตรวจพบยอดนับไม่ตรงกับระบบ</div>
+          </div>
+          <div class="stat-card secondary" id="cardVariance" onclick="setDashCardFilter('variance')">
+            <span class="stat-title">📈 ส่วนต่างรวมสต๊อก (ชิ้น)</span>
+            <span id="dashTotalDiffQty" class="stat-value">0</span>
+            <div class="stat-sub">มูลค่าส่วนต่างรวม: <span id="dashTotalDiffVal">฿0.00</span></div>
+          </div>
+        </div>
+
+        <!-- Filters for Dashboard -->
+        <div class="workspace-controls" style="margin-bottom: 20px;">
+          <div style="font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <svg style="width: 18px; height: 18px; fill: var(--primary)" viewBox="0 0 24 24"><path d="M10 18h4v-2h-4v2zM3 6v2h18V6H3zm3 7h12v-2H6v2z"/></svg>
+              ตัวคัดกรองข้อมูลแดชบอร์ด (Dashboard Filters)
+            </div>
+            <button class="btn btn-outline" id="btnDashShowAll" onclick="setDashCardFilter('all')" style="padding: 6px 12px; font-size: 12.5px; height: 32px; display: flex; align-items: center; gap: 4px;">
+              🔄 แสดงข้อมูลทั้งหมด (Show All)
+            </button>
+          </div>
+          <div class="control-grid" style="grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 8px;">
+            <!-- Text Search -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="dashSearchInput">ค้นหา (SKU / ชื่อสินค้า / Location):</label>
+              <input type="text" id="dashSearchInput" class="input-field" placeholder="พิมพ์เพื่อค้นหา..." oninput="handleDashFilterChange()">
+            </div>
+            
+            <!-- Location Dropdown -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="dashLocDropdown">คัดกรองตาม Location:</label>
+              <select id="dashLocDropdown" class="input-field" onchange="handleDashFilterChange()">
+                <option value="">-- แสดงทั้งหมด --</option>
+              </select>
+            </div>
+            
+            <!-- First Letter Dropdown -->
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="dashAlphaDropdown">คัดกรองตามตัวอักษรแรก:</label>
+              <select id="dashAlphaDropdown" class="input-field" onchange="handleDashFilterChange()">
+                <option value="">-- แสดงทั้งหมด --</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dashboard Selection Tab -->
+        <div class="panel-card">
+          <div class="panel-title">
+            <svg style="width: 20px; height: 20px; fill: var(--primary)" viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-8 14H5v-2h6v2zm0-4H5v-2h6v2zm0-4H5V7h6v2zm8 8h-6v-2h6v2zm0-4h-6v-2h6v2zm0-4h-6V7h6v2z"/></svg>
+            รายงานตรวจสอบและสรุปผลต่างการนับสต๊อกสินค้า
+          </div>
+          
+          <div class="table-wrapper">
+            <table class="data-table" id="discrepancyTable">
+              <thead>
+                <tr>
+                  <th rowspan="2">No</th>
+                  <th rowspan="2">SKU Code</th>
+                  <th rowspan="2">ชื่อสินค้า</th>
+                  <th rowspan="2">Location</th>
+                  <th rowspan="2">System Qty</th>
+                  <th colspan="3" style="text-align: center; background-color: var(--primary-light); border-bottom: 1px solid var(--border)">นับครั้งที่ 1 (Round 1)</th>
+                  <th colspan="3" style="text-align: center; background-color: var(--secondary-light); border-bottom: 1px solid var(--border)">นับครั้งที่ 2 (Round 2)</th>
+                  <th rowspan="2">ยอดนับสุทธิ</th>
+                  <th rowspan="2">ส่วนต่าง Qty</th>
+                  <th rowspan="2">ผลต่าง (บาท)</th>
+                  <th rowspan="2">สถานะผล</th>
+                </tr>
+                <tr>
+                  <th style="background-color: var(--primary-light); border-right: 1px solid var(--border)">L1 (Loc)</th>
+                  <th style="background-color: var(--primary-light); border-right: 1px solid var(--border)">A1 (Alpha)</th>
+                  <th style="background-color: var(--primary-light); font-weight:700; border-right: 1px solid var(--border)">รวม R1</th>
+                  <th style="background-color: var(--secondary-light); border-right: 1px solid var(--border)">L2 (Loc)</th>
+                  <th style="background-color: var(--secondary-light); border-right: 1px solid var(--border)">A2 (Alpha)</th>
+                  <th style="background-color: var(--secondary-light); font-weight:700; border-right: 1px solid var(--border)">รวม R2</th>
+                </tr>
+              </thead>
+              <tbody id="discrepancyTableBody">
+                <!-- Dynamically populated rows -->
+                <tr>
+                  <td colspan="15" style="text-align: center; color: var(--text-muted);">ไม่พบข้อมูลรายงาน หรือยังไม่มีการนับสต๊อกสินค้า</td>
+                </tr>
+              </tbody>
+              <tfoot id="discrepancyTableFoot" style="background-color: var(--bg-input); font-weight: 700; border-top: 2px solid var(--border-focus)">
+                <!-- Dynamically calculated column sums will be generated here -->
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ADMIN PANEL (SETTINGS, EXCEL IMPORT & EXPORT) -->
+      <section id="sectAdminPanel" class="slide-up" style="display: none;">
+        
+        <!-- Active settings share & QR Code info -->
+        <div class="share-box">
+          <div style="background-color: var(--primary); padding: 8px; border-radius: 6px; color: white;">
+            <svg style="width:32px; height:32px; fill:currentColor" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/></svg>
+          </div>
+          <div class="share-details">
+            <h4>นับสต๊อกพร้อมกันแบบ Real-time บนระบบเครือข่ายภายใน</h4>
+            <p>เปิดโอกาสให้พนักงานนับสต๊อกด้วยมือถือได้พร้อมกันหลายคน โดยการให้สแกนหรือพิมพ์ Link ที่มีหมายเลข IP วงแลนหลักของเครื่องโฮสต์: <strong id="lanIpAddress">http://localhost:3000</strong></p>
+          </div>
+        </div>
+
+        <div class="control-grid">
+          
+          <!-- Round Settings & Phase Locks -->
+          <div class="panel-card">
+            <div class="panel-title">⚙️ ตั้งค่ารอบการนับสต๊อกคลังยา</div>
+            
+            <div class="form-group">
+              <label for="adminActiveRound">เลือกรอบการนับทำงาน (Active Count Round):</label>
+              <select id="adminActiveRound" class="input-field" onchange="updateAdminSettings()">
+                <option value="1">นับครั้งที่ 1 (Location L1 หรือ Alphabet A1)</option>
+                <option value="2">นับครั้งที่ 2 (Location L2 หรือ Alphabet A2) *ล็อกรอบ 1</option>
+              </select>
+            </div>
+            
+            <div class="form-group" style="margin-top: 16px;">
+              <label style="font-weight: 600;">การล็อกสถานะการกรอกข้อมูลของแต่ละรอบ (Lock State):</label>
+              <div style="display:flex; flex-direction:column; gap:10px; margin-top:8px;">
+                <label style="display:flex; align-items:center; gap:8px; font-weight:500; cursor:pointer;">
+                  <input type="checkbox" id="lockRound1Check" style="width: 18px; height: 18px;" onchange="updateAdminSettings()">
+                  ล็อกการกรอกข้อมูลนับครั้งที่ 1 (Lock Count Round 1)
+                </label>
+                <label style="display:flex; align-items:center; gap:8px; font-weight:500; cursor:pointer;">
+                  <input type="checkbox" id="lockRound2Check" style="width: 18px; height: 18px;" onchange="updateAdminSettings()">
+                  ล็อกการกรอกข้อมูลนับครั้งที่ 2 (Lock Count Round 2)
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Excel File Import/Export -->
+          <div class="panel-card">
+            <div class="panel-title">📂 การจัดเก็บ นำเข้า และ ส่งออกข้อมูล (Excel)</div>
+            
+            <div id="dropZone" class="upload-zone" onclick="document.getElementById('excelFileInput').click()">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+              </svg>
+              <p>ลากและวางไฟล์ Excel (.xlsx) ที่นี่ หรือ <strong>คลิกเพื่อเลือกไฟล์</strong></p>
+              <span style="font-size:11px; color:var(--text-muted);">โครงสร้างหัวตาราง (Headers): SKU / Product Code, Product Name, Location, System Qty, Unit, Average Price, Total Amount</span>
+              <input type="file" id="excelFileInput" style="display: none;" accept=".xlsx, .xls" onchange="handleExcelImport(event)">
+            </div>
+            
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+              <button class="btn btn-secondary" onclick="exportToExcel()" style="justify-content: center; height: 46px;">
+                📥 ส่งออกรายงาน (.xlsx)
+              </button>
+              <button class="btn btn-danger" onclick="triggerSystemReset()" style="justify-content: center; height: 46px;">
+                🔄 ล้าง/กู้ข้อมูลใหม่
+              </button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- USER MANAGEMENT PANEL -->
+        <div class="panel-card" style="margin-top:20px;">
+          <div class="panel-title">
+            <svg style="width: 22px; height: 22px; fill: var(--primary)" viewBox="0 0 24 24"><path d="M12 12c2.21 0 4-1.79 4-4s-1.79-4-4-4-4 1.79-4 4 1.79 4 4 4zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4z"/></svg>
+            👥 หน้าจอการจัดการบัญชีผู้ใช้งานระบบ (User Management Panel)
+          </div>
+          
+          <div class="responsive-grid">
+            <!-- Users List Table -->
+            <div class="table-wrapper">
+              <table class="data-table" id="usersTable">
+                <thead>
+                  <tr>
+                    <th>No</th>
+                    <th>ชื่อผู้ใช้งาน</th>
+                    <th>บทบาท (Role)</th>
+                    <th>รหัสผ่าน (Admin PIN)</th>
+                    <th style="text-align: center;">จัดการผู้ใช้</th>
+                  </tr>
+                </thead>
+                <tbody id="usersTableBody">
+                  <!-- Dynamically populated users -->
+                  <tr>
+                    <td colspan="5" style="text-align: center; color: var(--text-muted);">กำลังโหลดข้อมูลรายชื่อ...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            
+            <!-- User Form Card -->
+            <div class="control-box" style="background-color: var(--bg-card); border: 1px solid var(--border); padding: 18px;">
+              <h3 id="userFormTitle" style="font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; gap: 6px;">
+                ➕ เพิ่มผู้ใช้งานใหม่ (Add User)
+              </h3>
+              <form id="userManageForm" onsubmit="event.preventDefault(); handleUserFormSubmit();">
+                <input type="hidden" id="manageUserId" value="">
+                
+                <div class="form-group" style="margin-bottom:14px;">
+                  <label for="manageUsername">ชื่อผู้ใช้งาน / รหัสพนักงาน:</label>
+                  <input type="text" id="manageUsername" class="input-field" placeholder="ตัวอย่าง: somchai" required>
+                </div>
+                
+                <div class="form-group" style="margin-bottom:14px;">
+                  <label for="manageRole">บทบาท (Role):</label>
+                  <select id="manageRole" class="input-field" onchange="toggleManageRolePin()" required>
+                    <option value="user">User (พนักงานนับสต๊อก)</option>
+                    <option value="admin">Admin (ผู้จัดการระบบ)</option>
+                  </select>
+                </div>
+                
+                <div class="form-group" id="managePinGroup" style="display: none; margin-bottom:14px;">
+                  <label for="managePin">รหัสผ่านสำหรับ Admin (ตัวเลข 4 หลัก):</label>
+                  <input type="text" id="managePin" class="input-field" placeholder="ตัวอย่าง: 1234" maxlength="4" pattern="\d{4}">
+                </div>
+                
+                <div style="display: flex; gap: 8px; margin-top: 16px;">
+                  <button type="submit" class="btn btn-secondary" style="flex: 1; justify-content: center; height: 42px;">💾 บันทึกผู้ใช้</button>
+                  <button type="button" id="cancelUserEditBtn" class="btn btn-outline" onclick="resetUserForm()" style="display: none; height: 42px;">ยกเลิก</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real-time Activity Logs (Audit Trail) -->
+        <div class="panel-card" style="margin-top:20px;">
+          <div class="panel-title">
+            <span class="animate-pulse" style="display:inline-block; width:8px; height:8px; border-radius:50%; background-color:var(--danger); margin-right:4px;"></span>
+            📊 บันทึกเหตุการณ์แบบเรียลไทม์ (Live Warehouse Count Audit Trail)
+          </div>
+          <div class="audit-list" id="auditLogContainer">
+            <div class="audit-item">
+              <span>ไม่มีกิจกรรมการนับสต๊อกใหม่</span>
+              <span class="audit-time">-</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- FLOATING CAMERA BARCODE SCANNER PORTAL -->
+  <div id="scannerModal" class="scanner-container">
+    <div class="scanner-box">
+      <button class="scanner-close" onclick="closeScanner()">✕</button>
+      <h3 style="margin-bottom: 12px; font-weight:700;">📷 สแกนบาร์โค้ดสินค้า (Barcode Scanner)</h3>
+      <p style="font-size:12.5px; color:var(--text-muted); margin-bottom: 12px;">ถือกล้องจ่อบาร์โค้ดของสินค้า (SKU) ระบบจะค้นหาและเลือกการนับสินค้าตัวนั้นให้อัตโนมัติ</p>
+      <div id="reader"></div>
+      <div id="scannerFeedback" style="margin-top: 10px; font-size:13px; font-weight:600; text-align:center; color: var(--secondary);"></div>
+    </div>
+  </div>
+
+  <!-- Client-side Javascript application logic -->
+  <script src="app.js"></script>
+</body>
+</html>
