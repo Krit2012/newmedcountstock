@@ -1,0 +1,17 @@
+{
+  "name": "newmed-count-stock",
+  "version": "1.0.0",
+  "description": "Multi-user Stock Count Web Application",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "db:seed": "npx wrangler d1 execute newmed-stock-db --local --file=./seed.sql"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.17.0",
+    "xlsx": "^0.18.5"
+  }
+}
