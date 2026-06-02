@@ -90,23 +90,11 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-// Role Switcher on Login Page
-function setLoginRole(role) {
-  currentRole = role;
-  document.getElementById('roleUserBtn').classList.toggle('active', role === 'user');
-  document.getElementById('roleAdminBtn').classList.toggle('active', role === 'admin');
-  document.getElementById('pinCodeGroup').style.display = role === 'admin' ? 'block' : 'none';
-  if (role === 'admin') {
-    document.getElementById('pinInput').setAttribute('required', 'true');
-  } else {
-    document.getElementById('pinInput').removeAttribute('required');
-  }
-}
-
 // Form login submit
 document.getElementById('loginForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const usernameVal = document.getElementById('usernameInput').value.trim().toLowerCase();
+  const pinVal = document.getElementById('pinInput').value.trim();
 
   // Find user in database users
   const userRecord = users.find(u => u.username.toLowerCase() === usernameVal);
@@ -115,20 +103,15 @@ document.getElementById('loginForm').addEventListener('submit', (e) => {
     return;
   }
 
-  if (userRecord.role !== currentRole) {
-    alert(`⚠️ บทบาทไม่ตรงกัน! บัญชี ${userRecord.username} คือบทบาท ${userRecord.role === 'admin' ? 'Admin' : 'User'}`);
+  // Verify PIN/Password (now required for everyone)
+  const dbPin = userRecord.pin ? String(userRecord.pin).trim() : "";
+  if (pinVal !== dbPin) {
+    alert("⚠️ รหัสผ่าน (PIN) ไม่ถูกต้อง!");
     return;
   }
 
-  if (currentRole === 'admin') {
-    const pinVal = document.getElementById('pinInput').value;
-    if (pinVal !== userRecord.pin) {
-      alert("⚠️ รหัสผ่านสำหรับ Admin ไม่ถูกต้อง!");
-      return;
-    }
-  }
-
   currentUser = userRecord.username; // Keep original casing
+  currentRole = userRecord.role; // Set role dynamically from database user record
   localStorage.setItem('newmed_user', currentUser);
   localStorage.setItem('newmed_role', currentRole);
 
@@ -1267,17 +1250,11 @@ function onScanFailure(error) {
 // ==========================================
 
 function toggleManageRolePin() {
-  const role = document.getElementById('manageRole').value;
   const pinGroup = document.getElementById('managePinGroup');
   const pinInput = document.getElementById('managePin');
-
-  if (role === 'admin') {
+  if (pinGroup && pinInput) {
     pinGroup.style.display = 'block';
     pinInput.setAttribute('required', 'true');
-  } else {
-    pinGroup.style.display = 'none';
-    pinInput.removeAttribute('required');
-    pinInput.value = '';
   }
 }
 
@@ -1288,7 +1265,7 @@ function renderUsers() {
   tableBody.innerHTML = '';
 
   if (users.length === 0) {
-    tableBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted);">ไม่พบข้อมูลผู้ใช้ในระบบ</td></tr>';
+    tableBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted);">กำลังโหลดข้อมูลรายชื่อ...</td></tr>';
     return;
   }
 
@@ -1339,6 +1316,11 @@ function handleUserFormSubmit() {
     return;
   }
 
+  if (!pin) {
+    alert("โปรดกรอกรหัสผ่าน / PIN");
+    return;
+  }
+
   fetch('/api/users/save', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1346,7 +1328,7 @@ function handleUserFormSubmit() {
       id: id ? Number(id) : null,
       username,
       role,
-      pin: role === 'admin' ? pin : null,
+      pin,
       adminUsername: currentUser
     })
   })

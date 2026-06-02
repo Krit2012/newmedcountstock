@@ -300,8 +300,8 @@ export async function onRequest(context) {
 
         // Re-insert users
         await env.DB.prepare("INSERT INTO users (username, role, pin) VALUES ('admin', 'admin', '1234')").run();
-        await env.DB.prepare("INSERT INTO users (username, role) VALUES ('somchai', 'user')").run();
-        await env.DB.prepare("INSERT INTO users (username, role) VALUES ('kim', 'user')").run();
+        await env.DB.prepare("INSERT INTO users (username, role, pin) VALUES ('somchai', 'user', '1234')").run();
+        await env.DB.prepare("INSERT INTO users (username, role, pin) VALUES ('kim', 'user', '1234')").run();
 
         // Re-insert sample products
         const sampleProducts = [
@@ -343,6 +343,10 @@ export async function onRequest(context) {
         return resJson({ error: "Missing required fields" }, 400);
       }
 
+      if (!pin || String(pin).trim() === "") {
+        return resJson({ error: "กรุณาระบุรหัสผ่าน (Password/PIN)" }, 400);
+      }
+
       const lowercaseUsername = username.trim().toLowerCase();
       
       // Check duplicate
@@ -356,6 +360,7 @@ export async function onRequest(context) {
 
       let actionText = "";
       let savedUser;
+      const pinVal = String(pin).trim();
 
       if (id) {
         // Edit User
@@ -364,7 +369,6 @@ export async function onRequest(context) {
           return resJson({ error: "ไม่พบผู้ใช้งานนี้" }, 404);
         }
 
-        const pinVal = role === 'admin' ? (pin || "1234") : null;
         await env.DB.prepare(
           "UPDATE users SET username = ?, role = ?, pin = ? WHERE id = ?"
         ).bind(username.trim(), role, pinVal, Number(id)).run();
@@ -373,7 +377,6 @@ export async function onRequest(context) {
         actionText = `แก้ไขข้อมูลผู้ใช้งาน: ${username} (Role: ${role})`;
       } else {
         // Add User
-        const pinVal = role === 'admin' ? (pin || "1234") : null;
         const insertRes = await env.DB.prepare(
           "INSERT INTO users (username, role, pin) VALUES (?, ?, ?) RETURNING *"
         ).bind(username.trim(), role, pinVal).first();
