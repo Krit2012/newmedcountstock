@@ -656,6 +656,327 @@ export async function onRequest(context) {
       return resJson({ version });
     }
 
+    // ----------------------------------------------------
+    // TRRP Carpark Endpoints
+    // ----------------------------------------------------
+    if (path.startsWith("/api/carpark/")) {
+      let targetDb = env.CARPARK_DB;
+      let usingFallback = false;
+      if (!targetDb) {
+        targetDb = env.DB;
+        usingFallback = true;
+      }
+
+      const addWarning = (obj) => {
+        if (usingFallback) {
+          obj.warning = "CARPARK_DB binding is missing, falling back to DB.";
+        }
+        return obj;
+      };
+
+      // GET /api/carpark/data
+      if (path === "/api/carpark/data" && method === "GET") {
+        // 1. Fetch Users
+        const usersRes = await targetDb.prepare("SELECT * FROM users ORDER BY id ASC").all();
+        const users = usersRes.results.map(u => ({
+          ...u,
+          id: Number(u.id)
+        }));
+        
+        // 2. Fetch Settings
+        const settingsRes = await targetDb.prepare("SELECT * FROM settings").all();
+        const settings = {};
+        settingsRes.results.forEach(s => {
+          if (s.key === "syncVersion") settings.syncVersion = Number(s.value);
+        });
+
+        // 3. Fetch Logs
+        const logsRes = await targetDb.prepare("SELECT * FROM logs ORDER BY id DESC LIMIT 100").all();
+        const logs = logsRes.results.map(l => ({
+          ...l,
+          id: Number(l.id)
+        }));
+
+        // 4. Fetch Monthly Vehicles
+        const monthlyRes = await targetDb.prepare("SELECT * FROM monthly_vehicles ORDER BY id ASC").all();
+        const monthlyVehicles = monthlyRes.results.map(m => ({
+          ...m,
+          id: Number(m.id),
+          isExecutive: m.isExecutive === 1 || m.isExecutive === true
+        }));
+
+        // 5. Fetch Parking Logs
+        const parkingRes = await targetDb.prepare("SELECT * FROM parking_logs ORDER BY id ASC").all();
+        const parkingLogs = parkingRes.results.map(l => ({
+          ...l,
+          id: Number(l.id),
+          amount: Number(l.amount || 0),
+          coupons: Number(l.coupons || 0)
+        }));
+
+        return resJson(addWarning({
+          users,
+          settings,
+          logs: logs.reverse(),
+          monthlyVehicles,
+          parkingLogs
+        }));
+      }
+
+      // POST /api/carpark/users/save
+      if (path === "/api/carpark/users/save" && method === "POST") {
+        const { id, username, role, pin, adminUsername } = await request.json();
+        if (!username || !role || !adminUsername) {
+          return resJson({ error: "Missing required fields" }, 400);
+        }
+
+        if (!pin || String(pin).trim() === "") {
+          return resJson({ error: "กรุณาระบุรหัสผ่าน" }, 400);
+        }
+
+        const lowercaseUsername = username.trim().toLowerCase();
+        
+        // Check duplicate
+        const duplicate = await targetDb.prepare(
+          "SELECT * FROM users WHERE LOWER(username) = ? AND id != ?"
+        ).bind(lowercaseUsername, id ? Number(id) : -1).first();
+
+        if (duplicate) {
+          return resJson({ error: "ชื่อผู้ใช้งานนี้มีอยู่ในระบบแล้ว" }, 400);
+        }
+
+        let actionText = "";
+        let savedUser;
+        const pinVal = String(pin).trim();
+
+        if (id) {
+          // Edit User
+          const userExists = await targetDb.prepare("SELECT * FROM users WHERE id = ?").bind(Number(id)).first();
+          if (!userExists) {
+            return resJson({ error: "ไม่พบผู้ใช้งานนี้" }, 404);
+          }
+
+          await targetDb.prepare(
+            "UPDATE users SET username = ?, role = ?, pin = ? WHERE id = ?"
+          ).bind(username.trim(), role, pinVal, Number(id)).run();
+
+          savedUser = { id: Number(id), username: username.trim(), role, pin: pinVal };
+          actionText = `แก้ไขข้อมูลผู้ใช้งาน: ${username} (Role: ${role})`;
+        } else {
+          // Add User
+          const insertRes = await targetDb.prepare(
+            "INSERT INTO users (username, role, pin) VALUES (?, ?, ?) RETURNING *"
+          ).bind(username.trim(), role, pinVal).first();
+
+          savedUser = {
+            ...insertRes,
+            id: Number(insertRes.id)
+          };
+          actionText = `เพิ่มผู้ใช้งานใหม่: ${username} (Role: ${role})`;
+        }
+
+        const logTime = new Date().toISOString();
+        const logRes = await targetDb.prepare(
+          "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
+        ).bind(adminUsername, actionText, logTime).first();
+        const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: actionText, timestamp: logTime };
+
+        await bumpCarparkSyncVersionD1(targetDb);
+        return resJson(addWarning({ success: true, user: savedUser, log: returnLog }));
+      }
+
+      // POST /api/carpark/users/delete
+      if (path === "/api/carpark/users/delete" && method === "POST") {
+        const { id, adminUsername } = await request.json();
+        if (!id || !adminUsername) {
+          return resJson({ error: "Missing id or adminUsername" }, 400);
+        }
+
+        const deletedUser = await targetDb.prepare("SELECT * FROM users WHERE id = ?").bind(Number(id)).first();
+        if (!deletedUser) {
+          return resJson({ error: "ไม่พบผู้ใช้งานนี้" }, 404);
+        }
+
+        // Prevent deleting last admin
+        if (deletedUser.role === 'admin') {
+          const adminRes = await targetDb.prepare("SELECT COUNT(*) as count FROM users WHERE role = 'admin'").first();
+          if (adminRes.count <= 1) {
+            return resJson({ error: "ไม่สามารถลบ Admin คนสุดท้ายของระบบได้" }, 400);
+          }
+        }
+
+        await targetDb.prepare("DELETE FROM users WHERE id = ?").bind(Number(id)).run();
+
+        const logText = `ลบผู้ใช้งาน: ${deletedUser.username}`;
+        const logTime = new Date().toISOString();
+        const logRes = await targetDb.prepare(
+          "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
+        ).bind(adminUsername, logText, logTime).first();
+        const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: logText, timestamp: logTime };
+
+        await bumpCarparkSyncVersionD1(targetDb);
+        return resJson(addWarning({ success: true, log: returnLog }));
+      }
+
+      // POST /api/carpark/monthly/save
+      if (path === "/api/carpark/monthly/save" && method === "POST") {
+        const { id, plate, owner, company, expMonth, isExecutive, adminUsername } = await request.json();
+        if (!plate || !owner || !company || !expMonth || adminUsername === undefined) {
+          return resJson({ error: "Missing required fields" }, 400);
+        }
+
+        const lowercasePlate = plate.trim().toLowerCase();
+        const duplicate = await targetDb.prepare(
+          "SELECT * FROM monthly_vehicles WHERE LOWER(plate) = ? AND id != ?"
+        ).bind(lowercasePlate, id ? Number(id) : -1).first();
+
+        if (duplicate) {
+          return resJson({ error: "ทะเบียนรถนี้ได้รับการลงทะเบียนรายเดือนไว้ในระบบแล้ว" }, 400);
+        }
+
+        let actionText = "";
+        let vehicle;
+        const isExecVal = isExecutive ? 1 : 0;
+
+        if (id) {
+          const exists = await targetDb.prepare("SELECT * FROM monthly_vehicles WHERE id = ?").bind(Number(id)).first();
+          if (!exists) {
+            return resJson({ error: "ไม่พบข้อมูลสมาชิกรายเดือนนี้" }, 404);
+          }
+
+          await targetDb.prepare(
+            "UPDATE monthly_vehicles SET plate = ?, owner = ?, company = ?, expMonth = ?, isExecutive = ? WHERE id = ?"
+          ).bind(plate.trim(), owner.trim(), company.trim(), expMonth, isExecVal, Number(id)).run();
+
+          vehicle = { id: Number(id), plate: plate.trim(), owner: owner.trim(), company: company.trim(), expMonth, isExecutive: !!isExecutive };
+          actionText = `แก้ไขข้อมูลสิทธิ์สมาชิกรายเดือน: ${plate} (เจ้าของ: ${owner})`;
+        } else {
+          const insertRes = await targetDb.prepare(
+            "INSERT INTO monthly_vehicles (plate, owner, company, expMonth, isExecutive) VALUES (?, ?, ?, ?, ?) RETURNING *"
+          ).bind(plate.trim(), owner.trim(), company.trim(), expMonth, isExecVal).first();
+
+          vehicle = {
+            ...insertRes,
+            id: Number(insertRes.id),
+            isExecutive: insertRes.isExecutive === 1
+          };
+          actionText = `ลงทะเบียนสมาชิกรายเดือนใหม่: ${plate} (เจ้าของ: ${owner})`;
+        }
+
+        const logTime = new Date().toISOString();
+        await targetDb.prepare(
+          "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?)"
+        ).bind(adminUsername, actionText, logTime).run();
+
+        await bumpCarparkSyncVersionD1(targetDb);
+        return resJson(addWarning({ success: true, vehicle }));
+      }
+
+      // POST /api/carpark/monthly/delete
+      if (path === "/api/carpark/monthly/delete" && method === "POST") {
+        const { id, adminUsername } = await request.json();
+        if (!id || adminUsername === undefined) {
+          return resJson({ error: "Missing id or adminUsername" }, 400);
+        }
+
+        const deleted = await targetDb.prepare("SELECT * FROM monthly_vehicles WHERE id = ?").bind(Number(id)).first();
+        if (!deleted) {
+          return resJson({ error: "ไม่พบข้อมูลสมาชิกรายเดือนนี้" }, 404);
+        }
+
+        await targetDb.prepare("DELETE FROM monthly_vehicles WHERE id = ?").bind(Number(id)).run();
+
+        const logText = `ลบสิทธิ์สมาชิกรายเดือน: ${deleted.plate} (เจ้าของ: ${deleted.owner})`;
+        const logTime = new Date().toISOString();
+        await targetDb.prepare(
+          "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?)"
+        ).bind(adminUsername, logText, logTime).run();
+
+        await bumpCarparkSyncVersionD1(targetDb);
+        return resJson(addWarning({ success: true }));
+      }
+
+      // POST /api/carpark/parking/save
+      if (path === "/api/carpark/parking/save" && method === "POST") {
+        const { id, plate, timeIn, timeOut, createdBy, updatedBy, status, amount, coupons } = await request.json();
+        if (!plate || !timeIn || !status || createdBy === undefined) {
+          return resJson({ error: "Missing required fields" }, 400);
+        }
+
+        let actionText = "";
+        let logRecord;
+
+        if (id) {
+          const exists = await targetDb.prepare("SELECT * FROM parking_logs WHERE id = ?").bind(Number(id)).first();
+          if (!exists) {
+            return resJson({ error: "ไม่พบข้อมูลรายการจอดรถนี้" }, 404);
+          }
+
+          const outVal = timeOut || null;
+          const amtVal = Number(amount || 0);
+          const cpVal = Number(coupons || 0);
+          const upUser = updatedBy || null;
+          const upTime = updatedBy ? new Date().toISOString() : null;
+
+          await targetDb.prepare(
+            `UPDATE parking_logs SET plate = ?, timeIn = ?, timeOut = ?, status = ?, amount = ?, coupons = ?, updatedBy = ?, updatedAt = ? WHERE id = ?`
+          ).bind(plate.trim(), timeIn, outVal, status, amtVal, cpVal, upUser, upTime, Number(id)).run();
+
+          logRecord = { id: Number(id), plate: plate.trim(), timeIn, timeOut: outVal, status, amount: amtVal, coupons: cpVal, createdBy: exists.createdBy, createdAt: exists.createdAt, updatedBy: upUser, updatedAt: upTime };
+          actionText = status === 'checked_out'
+            ? `บันทึกรถออก: ${plate} (ยอดชำระ: ฿${amount})`
+            : `แก้ไขประวัติจอดรถ: ${plate}`;
+        } else {
+          const insTime = new Date().toISOString();
+          const amtVal = Number(amount || 0);
+          const cpVal = Number(coupons || 0);
+          
+          const insertRes = await targetDb.prepare(
+            `INSERT INTO parking_logs (plate, timeIn, timeOut, createdBy, createdAt, status, amount, coupons) 
+             VALUES (?, ?, NULL, ?, ?, ?, ?, ?) RETURNING *`
+          ).bind(plate.trim(), timeIn, createdBy, insTime, status, amtVal, cpVal).first();
+
+          logRecord = {
+            ...insertRes,
+            id: Number(insertRes.id)
+          };
+          actionText = `บันทึกรถเข้า: ${plate}`;
+        }
+
+        const logTime = new Date().toISOString();
+        await targetDb.prepare(
+          "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?)"
+        ).bind(updatedBy || createdBy, actionText, logTime).run();
+
+        await bumpCarparkSyncVersionD1(targetDb);
+        return resJson(addWarning({ success: true, logRecord }));
+      }
+
+      // POST /api/carpark/parking/delete
+      if (path === "/api/carpark/parking/delete" && method === "POST") {
+        const { id, adminUsername } = await request.json();
+        if (!id || adminUsername === undefined) {
+          return resJson({ error: "Missing id or adminUsername" }, 400);
+        }
+
+        const deleted = await targetDb.prepare("SELECT * FROM parking_logs WHERE id = ?").bind(Number(id)).first();
+        if (!deleted) {
+          return resJson({ error: "ไม่พบข้อมูลรายการจอดรถนี้" }, 404);
+        }
+
+        await targetDb.prepare("DELETE FROM parking_logs WHERE id = ?").bind(Number(id)).run();
+
+        const logText = `ลบรายการจอดรถ: ${deleted.plate}`;
+        const logTime = new Date().toISOString();
+        await targetDb.prepare(
+          "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?)"
+        ).bind(adminUsername, logText, logTime).run();
+
+        await bumpCarparkSyncVersionD1(targetDb);
+        return resJson(addWarning({ success: true }));
+      }
+    }
+
     return resJson({ error: "Endpoint not found" }, 404);
 
   } catch (error) {
@@ -668,4 +989,9 @@ async function bumpSyncVersion(env) {
   // Ensure syncVersion setting key exists
   await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('syncVersion', '0')").run();
   await env.DB.prepare("UPDATE settings SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'syncVersion'").run();
+}
+
+async function bumpCarparkSyncVersionD1(targetDb) {
+  await targetDb.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('syncVersion', '0')").run();
+  await targetDb.prepare("UPDATE settings SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'syncVersion'").run();
 }

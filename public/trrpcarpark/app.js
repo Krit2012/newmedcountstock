@@ -163,7 +163,7 @@ function loadLogsFromLocalStorage() {
 
 async function syncAllDataWithBackend() {
   try {
-    const response = await fetch(`${API_BASE}/api/data`);
+    const response = await fetch(`${API_BASE}/api/carpark/data`);
     if (response.ok) {
       const data = await response.json();
       
@@ -561,7 +561,7 @@ async function saveEditedParkingLog() {
       amount,
       coupons
     };
-    const response = await fetch(`${API_BASE}/api/parking/save`, {
+    const response = await fetch(`${API_BASE}/api/carpark/parking/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -617,7 +617,7 @@ async function deleteParkingLog(logId) {
         id: Number(logId),
         adminUsername: session ? session.username : 'System'
       };
-      const response = await fetch(`${API_BASE}/api/parking/delete`, {
+      const response = await fetch(`${API_BASE}/api/carpark/parking/delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -731,7 +731,7 @@ async function submitCheckIn() {
       amount: 0,
       coupons: 0
     };
-    const response = await fetch(`${API_BASE}/api/parking/save`, {
+    const response = await fetch(`${API_BASE}/api/carpark/parking/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -998,7 +998,7 @@ async function submitCheckOut() {
       amount: finalAmount,
       coupons
     };
-    const response = await fetch(`${API_BASE}/api/parking/save`, {
+    const response = await fetch(`${API_BASE}/api/carpark/parking/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -1111,7 +1111,7 @@ async function saveMonthlyVehicle() {
       isExecutive,
       adminUsername: session ? session.username : 'System'
     };
-    const response = await fetch(`${API_BASE}/api/monthly/save`, {
+    const response = await fetch(`${API_BASE}/api/carpark/monthly/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -1175,7 +1175,7 @@ async function deleteMonthlyVehicle(id) {
         id: Number(id),
         adminUsername: session ? session.username : 'System'
       };
-      const response = await fetch(`${API_BASE}/api/monthly/delete`, {
+      const response = await fetch(`${API_BASE}/api/carpark/monthly/delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -1282,7 +1282,7 @@ async function saveUserAccount() {
       pin: pass,
       adminUsername: session ? session.username : 'System'
     };
-    const response = await fetch(`${API_BASE}/api/users/save`, {
+    const response = await fetch(`${API_BASE}/api/carpark/users/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -1358,7 +1358,7 @@ async function deleteUserAccount(id) {
         id: Number(id),
         adminUsername: session ? session.username : 'System'
       };
-      const response = await fetch(`${API_BASE}/api/users/delete`, {
+      const response = await fetch(`${API_BASE}/api/carpark/users/delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

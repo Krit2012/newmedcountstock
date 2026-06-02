@@ -4,6 +4,7 @@ import { WebSocketServer } from 'ws';
 import path from 'path';
 import fs from 'fs';
 import { readDB, writeDB, logAction } from './db.js';
+import { readCarparkDB, writeCarparkDB, logCarparkAction, bumpCarparkSyncVersion } from './trrp_db.js';
 
 const app = express();
 const server = createServer(app);
@@ -293,13 +294,107 @@ app.post('/api/users/delete', (req, res) => {
   res.json({ success: true, log });
 });
 
-app.post('/api/monthly/save', (req, res) => {
+// TRRP Carpark APIs
+app.get('/api/carpark/data', (req, res) => {
+  const db = readCarparkDB();
+  res.json(db);
+});
+
+app.post('/api/carpark/users/save', (req, res) => {
+  const { id, username, role, pin, adminUsername } = req.body;
+  if (!username || !role || !adminUsername) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const db = readCarparkDB();
+  
+  // Check if username already exists for other users
+  const lowercaseUsername = username.trim().toLowerCase();
+  const duplicate = db.users.find(u => u.username.toLowerCase() === lowercaseUsername && u.id !== Number(id));
+  if (duplicate) {
+    return res.status(400).json({ error: "ชื่อผู้ใช้งานนี้มีอยู่ในระบบแล้ว" });
+  }
+
+  if (!pin || String(pin).trim() === "") {
+    return res.status(400).json({ error: "กรุณาระบุรหัสผ่าน" });
+  }
+
+  const pinVal = String(pin).trim();
+  let user;
+  let actionText = "";
+
+  if (id) {
+    // Edit User
+    const userIndex = db.users.findIndex(u => u.id === Number(id));
+    if (userIndex === -1) {
+      return res.status(404).json({ error: "ไม่พบผู้ใช้งานนี้" });
+    }
+    user = db.users[userIndex];
+    user.username = username.trim();
+    user.role = role;
+    user.pin = pinVal;
+    
+    db.users[userIndex] = user;
+    actionText = `แก้ไขข้อมูลผู้ใช้งาน: ${username} (Role: ${role})`;
+  } else {
+    // Add User
+    const newId = db.users.length > 0 ? Math.max(...db.users.map(u => u.id)) + 1 : 1;
+    user = {
+      id: newId,
+      username: username.trim(),
+      role: role,
+      pin: pinVal
+    };
+    
+    db.users.push(user);
+    actionText = `เพิ่มผู้ใช้งานใหม่: ${username} (Role: ${role})`;
+  }
+
+  const log = logCarparkAction(adminUsername, actionText);
+  bumpCarparkSyncVersion();
+  writeCarparkDB(db);
+
+  res.json({ success: true, user, log });
+});
+
+app.post('/api/carpark/users/delete', (req, res) => {
+  const { id, adminUsername } = req.body;
+  if (!id || !adminUsername) {
+    return res.status(400).json({ error: "Missing id or adminUsername" });
+  }
+
+  const db = readCarparkDB();
+  const userIndex = db.users.findIndex(u => u.id === Number(id));
+  if (userIndex === -1) {
+    return res.status(404).json({ error: "ไม่พบผู้ใช้งานนี้" });
+  }
+
+  const deletedUser = db.users[userIndex];
+  
+  // Prevent deleting the last admin
+  if (deletedUser.role === 'admin') {
+    const adminCount = db.users.filter(u => u.role === 'admin').length;
+    if (adminCount <= 1) {
+      return res.status(400).json({ error: "ไม่สามารถลบ Admin คนสุดท้ายของระบบได้" });
+    }
+  }
+
+  db.users.splice(userIndex, 1);
+  
+  const log = logCarparkAction(adminUsername, `ลบผู้ใช้งาน: ${deletedUser.username}`);
+  bumpCarparkSyncVersion();
+  writeCarparkDB(db);
+
+  res.json({ success: true, log });
+});
+
+app.post('/api/carpark/monthly/save', (req, res) => {
   const { id, plate, owner, company, expMonth, isExecutive, adminUsername } = req.body;
   if (!plate || !owner || !company || !expMonth || adminUsername === undefined) {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
-  const db = readDB();
+  const db = readCarparkDB();
   const duplicate = db.monthlyVehicles.find(mv => mv.plate.toLowerCase() === plate.trim().toLowerCase() && mv.id !== Number(id));
   if (duplicate) {
     return res.status(400).json({ error: "ทะเบียนรถนี้ได้รับการลงทะเบียนรายเดือนไว้ในระบบแล้ว" });
@@ -336,25 +431,20 @@ app.post('/api/monthly/save', (req, res) => {
     actionText = `ลงทะเบียนสมาชิกรายเดือนใหม่: ${plate} (เจ้าของ: ${owner})`;
   }
 
-  const log = logAction(adminUsername, actionText);
-  writeDB(db);
-
-  broadcast({
-    type: "monthly_updated",
-    monthlyVehicles: db.monthlyVehicles,
-    log
-  });
+  const log = logCarparkAction(adminUsername, actionText);
+  bumpCarparkSyncVersion();
+  writeCarparkDB(db);
 
   res.json({ success: true, vehicle, log });
 });
 
-app.post('/api/monthly/delete', (req, res) => {
+app.post('/api/carpark/monthly/delete', (req, res) => {
   const { id, adminUsername } = req.body;
   if (!id || adminUsername === undefined) {
     return res.status(400).json({ error: "Missing id or adminUsername" });
   }
 
-  const db = readDB();
+  const db = readCarparkDB();
   const idx = db.monthlyVehicles.findIndex(mv => mv.id === Number(id));
   if (idx === -1) {
     return res.status(404).json({ error: "ไม่พบข้อมูลสมาชิกรายเดือนนี้" });
@@ -363,25 +453,20 @@ app.post('/api/monthly/delete', (req, res) => {
   const deleted = db.monthlyVehicles[idx];
   db.monthlyVehicles.splice(idx, 1);
 
-  const log = logAction(adminUsername, `ลบสิทธิ์สมาชิกรายเดือน: ${deleted.plate} (เจ้าของ: ${deleted.owner})`);
-  writeDB(db);
-
-  broadcast({
-    type: "monthly_updated",
-    monthlyVehicles: db.monthlyVehicles,
-    log
-  });
+  const log = logCarparkAction(adminUsername, `ลบสิทธิ์สมาชิกรายเดือน: ${deleted.plate} (เจ้าของ: ${deleted.owner})`);
+  bumpCarparkSyncVersion();
+  writeCarparkDB(db);
 
   res.json({ success: true, log });
 });
 
-app.post('/api/parking/save', (req, res) => {
+app.post('/api/carpark/parking/save', (req, res) => {
   const { id, plate, timeIn, timeOut, createdBy, updatedBy, status, amount, coupons } = req.body;
   if (!plate || !timeIn || !status || createdBy === undefined) {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
-  const db = readDB();
+  const db = readCarparkDB();
   let logRecord;
   let actionText = "";
 
@@ -425,25 +510,20 @@ app.post('/api/parking/save', (req, res) => {
     actionText = `บันทึกรถเข้า: ${plate}`;
   }
 
-  const log = logAction(updatedBy || createdBy, actionText);
-  writeDB(db);
-
-  broadcast({
-    type: "parking_updated",
-    parkingLogs: db.parkingLogs,
-    log
-  });
+  const log = logCarparkAction(updatedBy || createdBy, actionText);
+  bumpCarparkSyncVersion();
+  writeCarparkDB(db);
 
   res.json({ success: true, logRecord, log });
 });
 
-app.post('/api/parking/delete', (req, res) => {
+app.post('/api/carpark/parking/delete', (req, res) => {
   const { id, adminUsername } = req.body;
   if (!id || adminUsername === undefined) {
     return res.status(400).json({ error: "Missing id or adminUsername" });
   }
 
-  const db = readDB();
+  const db = readCarparkDB();
   const idx = db.parkingLogs.findIndex(l => l.id === Number(id));
   if (idx === -1) {
     return res.status(404).json({ error: "ไม่พบข้อมูลรายการจอดรถนี้" });
@@ -452,14 +532,9 @@ app.post('/api/parking/delete', (req, res) => {
   const deleted = db.parkingLogs[idx];
   db.parkingLogs.splice(idx, 1);
 
-  const log = logAction(adminUsername, `ลบรายการจอดรถ: ${deleted.plate}`);
-  writeDB(db);
-
-  broadcast({
-    type: "parking_updated",
-    parkingLogs: db.parkingLogs,
-    log
-  });
+  const log = logCarparkAction(adminUsername, `ลบรายการจอดรถ: ${deleted.plate}`);
+  bumpCarparkSyncVersion();
+  writeCarparkDB(db);
 
   res.json({ success: true, log });
 });
