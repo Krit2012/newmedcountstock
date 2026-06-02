@@ -982,7 +982,16 @@ function updateAdminSettings() {
     .then(data => {
       if (data.error) {
         alert("⚠️ บันทึกการตั้งค่าล้มเหลว: " + data.error);
+      } else if (data.settings) {
+        // Update local settings immediately to prevent laggy UI updates
+        settings = { ...settings, ...data.settings };
+        updateActiveRoundUI();
+        renderProducts();
+        renderDashboard();
       }
+    })
+    .catch(err => {
+      console.error("Save settings error:", err);
     });
 }
 
@@ -1001,6 +1010,7 @@ function triggerSystemReset() {
     .then(res => res.json())
     .then(data => {
       alert("🟢 ดำเนินการรีเซ็ตระบบและซิงโครไนซ์ข้อมูลเรียบร้อยแล้ว!");
+      fetchInitialData();
     });
 }
 
