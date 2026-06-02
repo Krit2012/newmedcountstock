@@ -99,14 +99,14 @@ document.getElementById('loginForm').addEventListener('submit', (e) => {
   // Find user in database users
   const userRecord = users.find(u => u.username.toLowerCase() === usernameVal);
   if (!userRecord) {
-    alert("⚠️ ไม่พบชื่อผู้ใช้งานนี้ในระบบ! โปรดให้ผู้ดูแลระบบ (Admin) เพิ่มชื่อของคุณก่อนเข้าใช้งาน");
+    alert("⚠️ ข้อมูลไม่ถูกต้อง กรุณาลองใหม่");
     return;
   }
 
   // Verify PIN/Password (now required for everyone)
   const dbPin = userRecord.pin ? String(userRecord.pin).trim() : "";
   if (pinVal !== dbPin) {
-    alert("⚠️ รหัสผ่าน (PIN) ไม่ถูกต้อง!");
+    alert("⚠️ ข้อมูลไม่ถูกต้อง กรุณาลองใหม่");
     return;
   }
 
