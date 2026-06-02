@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TRRP Car Park - ระบบบริหารจัดการลานจอดรถอัจฉริยะ</title>
+  <meta name="description" content="ระบบจัดการช่องจอดรถ เช็คอิน-เช็คเอาท์ คิดเงินค่าจอดรถแบบเรียลไทม์ ด้วยดีไซน์หรูหราทันสมัย">
+  
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Style Sheet -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Background Glows -->
+  <div class="glow-bg">
+    <div class="glow-circle glow-1"></div>
+    <div class="glow-circle glow-2"></div>
+  </div>
+
+  <div class="app-layout">
+    
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="brand">
+        <div class="brand-logo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <rect x="3" y="3" width="18" height="18" rx="4" />
+            <path d="M9 17V7h4.5a3 3 0 1 1 0 6H9" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="brand-name">TRRP Car Park</h1>
+          <p class="brand-sub">ระบบบริหารจัดการที่จอดรถและคำนวณค่าบริการอัจฉริยะ</p>
+        </div>
+      </div>
+      
+      <div class="system-time-wrapper">
+        <div class="time-pill">
+          <span class="pulse-indicator"></span>
+          <span id="currentDate">-- / -- / ----</span>
+          <span class="divider">|</span>
+          <span id="currentTime" class="time-digit">00:00:00</span>
+        </div>
+        <button id="themeToggle" class="theme-btn" title="เปลี่ยนโหมดสี">
+          <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+          <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Stat Dashboard Grid -->
+    <section class="dashboard-stats">
+      <div class="stat-card total">
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M19 11H5m14 0a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2m14 0V9a2 2 0 0 0-2-2M5 11V9a2 2 0 0 1 2-2m10 0V5a2 2 0 0 0-2-2H9a2 2 0 0 0-2 2v2" />
+          </svg>
+        </div>
+        <div class="stat-info">
+          <span class="stat-title">พื้นที่จอดรถทั้งหมด</span>
+          <span class="stat-value" id="statTotalSpots">50</span>
+          <span class="stat-label">ช่องจอดพร้อมให้บริการ</span>
+        </div>
+      </div>
+      
+      <div class="stat-card occupied">
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><path d="m10 15 5-5" />
+          </svg>
+        </div>
+        <div class="stat-info">
+          <span class="stat-title">มีรถจอดอยู่ตอนนี้</span>
+          <span class="stat-value" id="statOccupiedSpots">0</span>
+          <span class="stat-label">คิดเป็น <span id="statOccupiedPercent">0</span>% ของพื้นที่</span>
+        </div>
+      </div>
+
+      <div class="stat-card available">
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4" />
+          </svg>
+        </div>
+        <div class="stat-info">
+          <span class="stat-title">ช่องว่างว่างอยู่</span>
+          <span class="stat-value" id="statAvailableSpots">50</span>
+          <span class="stat-label">พร้อมรับรถจอดทันที</span>
+        </div>
+      </div>
+
+      <div class="stat-card revenue">
+        <div class="stat-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+          </svg>
+        </div>
+        <div class="stat-info">
+          <span class="stat-title">รายได้สะสมวันนี้</span>
+          <span class="stat-value" id="statRevenue">฿0.00</span>
+          <span class="stat-label">จากการเช็คเอาท์ทั้งหมด</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Content Workspace -->
+    <main class="workspace-grid">
+      
+      <!-- Left Column: Interactive Map Grid -->
+      <section class="workspace-panel parking-map-panel">
+        <div class="panel-header">
+          <div class="panel-title-wrapper">
+            <span class="panel-emoji">🚗</span>
+            <div>
+              <h2 class="panel-title">แผนผังที่จอดรถแบบเรียลไทม์</h2>
+              <p class="panel-desc">แสดงสถานะรายช่องจอด (สีเขียว = ว่าง, สีแดง = มีรถจอด) คลิกที่ช่องว่างเพื่อเช็คอินด่วน</p>
+            </div>
+          </div>
+          <div class="zone-switch">
+            <button class="zone-btn active" onclick="switchZone('all')">ทั้งหมด</button>
+            <button class="zone-btn" onclick="switchZone('A')">โซน A (ทั่วไป)</button>
+            <button class="zone-btn" onclick="switchZone('B')">โซน B (วีไอพี/รถใหญ่)</button>
+          </div>
+        </div>
+        
+        <div class="map-legend">
+          <div class="legend-item"><span class="dot available"></span>ว่าง (Available)</div>
+          <div class="legend-item"><span class="dot occupied"></span>มีรถจอด (Occupied)</div>
+        </div>
+
+        <div class="parking-slots-grid" id="parkingSlotsGrid">
+          <!-- Dynamic Slots are generated by app.js -->
+        </div>
+      </section>
+
+      <!-- Right Column: Check-in Form & Actions -->
+      <section class="workspace-panel action-panel">
+        
+        <!-- Toggle Tabs for Form/Checkout -->
+        <div class="action-tabs">
+          <button id="tabCheckIn" class="tab-btn active" onclick="switchActionTab('checkin')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            เช็คอินรถเข้า (Check-In)
+          </button>
+          <button id="tabCheckOut" class="tab-btn" onclick="switchActionTab('checkout')">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+            </svg>
+            เช็คเอาท์รถออก (Check-Out)
+          </button>
+        </div>
+
+        <!-- Panel 1: Check-in Form -->
+        <div id="checkInPanel" class="tab-content active">
+          <form id="checkInForm" onsubmit="event.preventDefault(); handleCheckIn();">
+            <div class="form-group">
+              <label for="inputPlate">ป้ายทะเบียนรถ (License Plate)*</label>
+              <input type="text" id="inputPlate" class="input-field" placeholder="ตัวอย่าง: กข 1234 กรุงเทพฯ" required>
+            </div>
+            
+            <div class="form-row">
+              <div class="form-group">
+                <label for="selectSlot">ช่องจอดรถ (Slot ID)*</label>
+                <select id="selectSlot" class="input-field" required>
+                  <!-- Populated dynamically -->
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="selectType">ประเภทรถ (Vehicle Type)*</label>
+                <select id="selectType" class="input-field" onchange="updateRateEstimate()" required>
+                  <option value="car" data-rate="30">🚗 รถยนต์ส่วนบุคคล (30฿/ชม)</option>
+                  <option value="moto" data-rate="10">🏍️ รถจักรยานยนต์ (10฿/ชม)</option>
+                  <option value="truck" data-rate="60">🚛 รถบรรทุก / VIP (60฿/ชม)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="inputTimeIn">เวลาที่เข้าจอด (Check-in Time)</label>
+              <input type="datetime-local" id="inputTimeIn" class="input-field">
+              <span class="help-text">ปล่อยว่างไว้เพื่อบันทึกเป็นเวลานาทีปัจจุบัน</span>
+            </div>
+
+            <!-- Rate details box -->
+            <div class="rate-info-box">
+              <div class="rate-detail">อัตราค่าจอดรถ: <strong id="rateLabel">30 บาท/ชั่วโมง</strong></div>
+              <div class="rate-policy">* เศษของชั่วโมงที่เกิน 15 นาทีคิดเป็น 1 ชั่วโมง (จอดฟรี 15 นาทีแรก)</div>
+            </div>
+
+            <button type="submit" class="btn btn-primary submit-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="m5 12 5 5L20 7" />
+              </svg>
+              บันทึกนำรถเข้าช่องจอด
+            </button>
+          </form>
+        </div>
+
+        <!-- Panel 2: Check-out Calculator -->
+        <div id="checkOutPanel" class="tab-content">
+          <div class="checkout-selector-box">
+            <div class="form-group">
+              <label for="selectActiveCar">เลือกรถที่ต้องการเช็คเอาท์ (Active Cars)*</label>
+              <select id="selectActiveCar" class="input-field" onchange="calculateBill()">
+                <option value="">-- เลือกทะเบียนรถที่กำลังจอด --</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Bill Summary Card (Glow effect) -->
+          <div id="billBox" class="bill-summary-card" style="display: none;">
+            <div class="bill-header">
+              <h3 class="bill-title">ใบแจ้งค่าบริการที่จอดรถ</h3>
+              <span class="bill-badge" id="billVehicleType">CAR</span>
+            </div>
+            
+            <div class="bill-body">
+              <div class="bill-row">
+                <span>ป้ายทะเบียน:</span>
+                <strong id="billPlate">กข 1234</strong>
+              </div>
+              <div class="bill-row">
+                <span>หมายเลขช่องจอด:</span>
+                <strong id="billSlot">A01</strong>
+              </div>
+              <div class="bill-row">
+                <span>เวลาเข้าจอด:</span>
+                <span id="billTimeIn">12/06/2026 14:00</span>
+              </div>
+              <div class="bill-row">
+                <span>เวลาออกจอด:</span>
+                <span id="billTimeOut">12/06/2026 16:30</span>
+              </div>
+              <div class="bill-row border-top">
+                <span>ระยะเวลาจอดสุทธิ:</span>
+                <strong id="billDuration">2 ชั่วโมง 30 นาที</strong>
+              </div>
+              <div class="bill-row">
+                <span>อัตราค่าบริการ:</span>
+                <span id="billRate">30 บาท/ชม.</span>
+              </div>
+              
+              <div class="bill-total-row">
+                <span>ค่าบริการรวมทั้งสิ้น:</span>
+                <span class="total-price" id="billTotalAmount">฿60.00</span>
+              </div>
+            </div>
+
+            <div class="bill-actions">
+              <button class="btn btn-success" onclick="confirmCheckOut()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                ชำระเงินและปล่อยช่องจอดว่าง
+              </button>
+              <button class="btn btn-outline-danger" onclick="cancelCheckoutBill()">ยกเลิก</button>
+            </div>
+          </div>
+
+          <div id="noBillMessage" class="no-bill-placeholder">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01" />
+            </svg>
+            <p>เลือกทะเบียนรถด้านบนเพื่อคำนวณค่าบริการ หรือคลิกปุ่ม "เช็คเอาท์" สีแดงบนแผนผังที่จอดรถ</p>
+          </div>
+        </div>
+
+      </section>
+    </main>
+
+    <!-- Bottom Lists: Active Vehicles & Parking Logs -->
+    <footer class="workspace-tables">
+      
+      <!-- List 1: Currently Parked Vehicles -->
+      <section class="workspace-panel table-panel">
+        <div class="panel-header">
+          <h3 class="panel-title flex-title">
+            <span class="active-badge"></span>
+            รายการรถที่กำลังจอดอยู่ (Active Parking)
+          </h3>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ช่องจอด</th>
+                <th>ป้ายทะเบียน</th>
+                <th>ประเภทรถ</th>
+                <th>เวลาเช็คอิน</th>
+                <th>ระยะเวลาจอดสะสม</th>
+                <th style="text-align: center;">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="activeParkingTableBody">
+              <!-- Populated dynamically -->
+              <tr>
+                <td colspan="6" class="empty-state">ไม่มีรถจอดอยู่ในขณะนี้</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- List 2: Transaction Logs -->
+      <section class="workspace-panel table-panel">
+        <div class="panel-header">
+          <h3 class="panel-title flex-title">
+            <span class="history-badge"></span>
+            ประวัติการทำรายการล่าสุด (Parking Log History)
+          </h3>
+          <button class="btn btn-clear-logs" onclick="clearParkingHistory()">ล้างประวัติ</button>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>วัน-เวลาเช็คเอาท์</th>
+                <th>ช่องจอด</th>
+                <th>ป้ายทะเบียน</th>
+                <th>ประเภท</th>
+                <th>ระยะเวลาจอด</th>
+                <th>ค่าบริการ</th>
+                <th>สถานะ</th>
+              </tr>
+            </thead>
+            <tbody id="historyParkingTableBody">
+              <!-- Populated dynamically -->
+              <tr>
+                <td colspan="7" class="empty-state">ไม่มีประวัติการเช็คเอาท์ในวันนี้</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </footer>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
