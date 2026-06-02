@@ -111,9 +111,15 @@ body {
 
 /* Container */
 .app-container {
-  max-width: 1200px;
+  max-width: 100%;
   margin: 0 auto;
   padding: 16px;
+}
+
+@media (min-width: 1024px) {
+  .app-container {
+    padding: 16px 24px;
+  }
 }
 
 /* Login Panel */

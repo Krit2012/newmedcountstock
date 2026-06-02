@@ -55,20 +55,19 @@
 
   <!-- 2. MAIN APPLICATION CONTENT -->
   <div id="appScreen" style="display: none;">
-    <header class="app-header">
-      <div class="brand">
-        <img src="logo.jpg" alt="NewMed Logo" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;">
-        <span class="brand-title">NewMed Stock Count</span>
-      </div>
-      
-      <div class="user-info">
-        <span id="headerUserDisplay" class="stamp-user">พนักงาน: </span>
-        <span id="headerRoleBadge" class="user-badge">User</span>
-        <button id="logoutBtn" class="btn-logout" onclick="logout()">ออกจากระบบ</button>
-      </div>
-    </header>
-
     <div class="app-container">
+      <header class="app-header">
+        <div class="brand">
+          <img src="logo.jpg" alt="NewMed Logo" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;">
+          <span class="brand-title">NewMed Stock Count</span>
+        </div>
+        
+        <div class="user-info">
+          <span id="headerUserDisplay" class="stamp-user">พนักงาน: </span>
+          <span id="headerRoleBadge" class="user-badge">User</span>
+          <button id="logoutBtn" class="btn-logout" onclick="logout()">ออกจากระบบ</button>
+        </div>
+      </header>
       
       <!-- Real-time Count Phase Indicator -->
       <div id="phaseBanner" class="phase-banner">
