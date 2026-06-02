@@ -902,7 +902,7 @@ function renderDashboard() {
         <td style="font-weight:700;">${hasR2 ? sumR2 : '-'}</td>
         <td><strong>${hasNet ? sumNet : '-'}</strong></td>
         <td style="font-weight:700; color:${sumVar === 0 ? 'var(--text-main)' : (sumVar > 0 ? 'var(--warning)' : 'var(--danger)')}">${sumVar > 0 ? `+${sumVar}` : sumVar}</td>
-        <td style="font-weight:700; color:${sumValVariance === 0 ? 'var(--text-main)' : (sumValVariance > 0 ? 'var(--warning)' : 'var(--danger)')}">฿${sumValVariance.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+        <td style="font-weight:700; color:${sumValVar === 0 ? 'var(--text-main)' : (sumValVar > 0 ? 'var(--warning)' : 'var(--danger)')}">฿${sumValVar.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
         <td></td>
       `;
       reportFoot.appendChild(footTr);

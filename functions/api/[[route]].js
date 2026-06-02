@@ -114,8 +114,10 @@ export async function onRequest(context) {
 
       // Validate if round is locked
       const isRound2 = field.endsWith('_l2') || field.endsWith('_a2');
-      const round1LockedVal = await env.DB.prepare("SELECT value FROM settings WHERE key = 'round1Locked'").first("value");
-      const round2LockedVal = await env.DB.prepare("SELECT value FROM settings WHERE key = 'round2Locked'").first("value");
+      const r1Row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'round1Locked'").first();
+      const r2Row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'round2Locked'").first();
+      const round1LockedVal = r1Row ? r1Row.value : "false";
+      const round2LockedVal = r2Row ? r2Row.value : "true";
 
       if (isRound2 && round2LockedVal === "true") {
         return resJson({ error: "Round 2 is locked" }, 403);
@@ -433,8 +435,8 @@ export async function onRequest(context) {
     // ----------------------------------------------------
     if (path === "/api/updates" && method === "GET") {
       // Returns the current DB sync version
-      const syncVal = await env.DB.prepare("SELECT value FROM settings WHERE key = 'syncVersion'").first("value");
-      const version = syncVal ? Number(syncVal) : 0;
+      const syncVal = await env.DB.prepare("SELECT value FROM settings WHERE key = 'syncVersion'").first();
+      const version = syncVal ? Number(syncVal.value || 0) : 0;
       return resJson({ version });
     }
 
