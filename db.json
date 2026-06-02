@@ -2195,7 +2195,8 @@
     {
       "id": 4,
       "username": "ping",
-      "role": "user"
+      "role": "user",
+      "pin": "1234"
     }
   ],
   "settings": {

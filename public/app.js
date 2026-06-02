@@ -1327,7 +1327,7 @@ function handleUserFormSubmit() {
   }
 
   if (!pin) {
-    alert("โปรดกรอกรหัสผ่าน / PIN");
+    alert("โปรดกรอกรหัสผ่าน");
     return;
   }
 

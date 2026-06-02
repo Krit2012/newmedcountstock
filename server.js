@@ -210,6 +210,11 @@ app.post('/api/users/save', (req, res) => {
     return res.status(400).json({ error: "ชื่อผู้ใช้งานนี้มีอยู่ในระบบแล้ว" });
   }
 
+  if (!pin || String(pin).trim() === "") {
+    return res.status(400).json({ error: "กรุณาระบุรหัสผ่าน" });
+  }
+
+  const pinVal = String(pin).trim();
   let user;
   let actionText = "";
 
@@ -222,8 +227,7 @@ app.post('/api/users/save', (req, res) => {
     user = db.users[userIndex];
     user.username = username.trim();
     user.role = role;
-    if (role === 'admin') user.pin = pin || "1234";
-    else delete user.pin;
+    user.pin = pinVal;
     
     db.users[userIndex] = user;
     actionText = `แก้ไขข้อมูลผู้ใช้งาน: ${username} (Role: ${role})`;
@@ -233,9 +237,9 @@ app.post('/api/users/save', (req, res) => {
     user = {
       id: newId,
       username: username.trim(),
-      role: role
+      role: role,
+      pin: pinVal
     };
-    if (role === 'admin') user.pin = pin || "1234";
     
     db.users.push(user);
     actionText = `เพิ่มผู้ใช้งานใหม่: ${username} (Role: ${role})`;

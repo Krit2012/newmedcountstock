@@ -372,7 +372,7 @@ export async function onRequest(context) {
       }
 
       if (!pin || String(pin).trim() === "") {
-        return resJson({ error: "กรุณาระบุรหัสผ่าน (Password/PIN)" }, 400);
+        return resJson({ error: "กรุณาระบุรหัสผ่าน" }, 400);
       }
 
       const lowercaseUsername = username.trim().toLowerCase();

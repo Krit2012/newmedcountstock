@@ -8,9 +8,9 @@ INSERT OR IGNORE INTO settings (key, value) VALUES ('round2Locked', 'true');
 
 -- Users
 INSERT OR IGNORE INTO users (username, role, pin) VALUES ('admin', 'admin', '1234');
-INSERT OR IGNORE INTO users (username, role) VALUES ('somchai', 'user');
-INSERT OR IGNORE INTO users (username, role) VALUES ('kim', 'user');
-INSERT OR IGNORE INTO users (username, role) VALUES ('tester', 'user');
+INSERT OR IGNORE INTO users (username, role, pin) VALUES ('somchai', 'user', '1234');
+INSERT OR IGNORE INTO users (username, role, pin) VALUES ('kim', 'user', '1234');
+INSERT OR IGNORE INTO users (username, role, pin) VALUES ('tester', 'user', '1234');
 
 -- Products
 INSERT OR IGNORE INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount) VALUES
