@@ -24,7 +24,7 @@ function playScanSound(success = true) {
     const gain = ctx.createGain();
     osc.connect(gain);
     gain.connect(ctx.destination);
-    
+
     if (success) {
       osc.frequency.setValueAtTime(600, ctx.currentTime);
       osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.15);
@@ -53,13 +53,13 @@ window.addEventListener('DOMContentLoaded', () => {
   // Load saved credentials if any
   const savedUser = localStorage.getItem('newmed_user');
   const savedRole = localStorage.getItem('newmed_role');
-  
+
   if (savedUser && savedRole) {
     currentUser = savedUser;
     currentRole = savedRole;
     loginSuccess();
   }
-  
+
   // Set up Drag and Drop event listeners
   const dropZone = document.getElementById('dropZone');
   if (dropZone) {
@@ -107,19 +107,19 @@ function setLoginRole(role) {
 document.getElementById('loginForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const usernameVal = document.getElementById('usernameInput').value.trim().toLowerCase();
-  
+
   // Find user in database users
   const userRecord = users.find(u => u.username.toLowerCase() === usernameVal);
   if (!userRecord) {
     alert("⚠️ ไม่พบชื่อผู้ใช้งานนี้ในระบบ! โปรดให้ผู้ดูแลระบบ (Admin) เพิ่มชื่อของคุณก่อนเข้าใช้งาน");
     return;
   }
-  
+
   if (userRecord.role !== currentRole) {
     alert(`⚠️ บทบาทไม่ตรงกัน! บัญชี ${userRecord.username} คือบทบาท ${userRecord.role === 'admin' ? 'Admin' : 'User'}`);
     return;
   }
-  
+
   if (currentRole === 'admin') {
     const pinVal = document.getElementById('pinInput').value;
     if (pinVal !== userRecord.pin) {
@@ -127,28 +127,35 @@ document.getElementById('loginForm').addEventListener('submit', (e) => {
       return;
     }
   }
-  
+
   currentUser = userRecord.username; // Keep original casing
   localStorage.setItem('newmed_user', currentUser);
   localStorage.setItem('newmed_role', currentRole);
-  
+
   loginSuccess();
 });
 
 function loginSuccess() {
   document.getElementById('loginScreen').style.display = 'none';
   document.getElementById('appScreen').style.display = 'block';
-  
+
   // Render user information
   document.getElementById('headerUserDisplay').textContent = `พนักงาน: ${currentUser}`;
   const roleBadge = document.getElementById('headerRoleBadge');
   roleBadge.textContent = currentRole === 'admin' ? 'Admin / ผู้ดูแล' : 'Staff / พนักงาน';
   roleBadge.style.backgroundColor = currentRole === 'admin' ? 'var(--secondary-light)' : 'var(--primary-light)';
   roleBadge.style.color = currentRole === 'admin' ? 'var(--secondary)' : 'var(--primary-hover)';
-  
+
+  // Hide dashboard tab for normal users
+  document.getElementById('tabDashboard').style.display = currentRole === 'admin' ? 'block' : 'none';
   // Show admin navigation tab if admin
   document.getElementById('tabAdminPanel').style.display = currentRole === 'admin' ? 'block' : 'none';
-  
+
+  // Force normal users to the stockCount tab
+  if (currentRole === 'user') {
+    switchTab('stockCount');
+  }
+
   // Connect to Real-time WebSockets if not already connected
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     initWebSocket();
@@ -160,15 +167,15 @@ function logout() {
   localStorage.removeItem('newmed_role');
   currentUser = "";
   currentRole = "user";
-  
+
   if (ws) {
     ws.close();
   }
-  
+
   // Reset form inputs
   document.getElementById('usernameInput').value = "";
   document.getElementById('pinInput').value = "";
-  
+
   document.getElementById('loginScreen').style.display = 'flex';
   document.getElementById('appScreen').style.display = 'none';
 }
@@ -185,12 +192,12 @@ async function fetchInitialData() {
     const response = await fetch('/api/data');
     if (!response.ok) throw new Error("Failed to fetch initial data");
     const data = await response.json();
-    
+
     products = data.products || [];
     users = data.users || [];
     settings = data.settings || { activeRound: 1, round1Locked: false, round2Locked: true };
     logs = data.logs || [];
-    
+
     // Populate inputs in Admin Settings
     if (currentRole === 'admin') {
       const activeRoundEl = document.getElementById('adminActiveRound');
@@ -200,7 +207,7 @@ async function fetchInitialData() {
       if (r1LockEl) r1LockEl.checked = settings.round1Locked;
       if (r2LockEl) r2LockEl.checked = settings.round2Locked;
     }
-    
+
     rebuildFilters();
     rebuildDashFilters();
     renderProducts();
@@ -216,18 +223,18 @@ async function fetchInitialData() {
 
 function initWebSocket() {
   console.log("Initializing Cloudflare Serverless Sync Bridge...");
-  
+
   // Pull initial data instantly
   fetchInitialData();
-  
+
   // Display client local IP in admin panel if accessible, else default host
   const lanEl = document.getElementById('lanIpAddress');
   if (lanEl) {
     lanEl.textContent = `${window.location.protocol}//${window.location.host}`;
   }
-  
+
   if (syncIntervalId) clearInterval(syncIntervalId);
-  
+
   // Start the 3-second sync polling loop
   syncIntervalId = setInterval(async () => {
     try {
@@ -244,7 +251,7 @@ function initWebSocket() {
       console.warn("Polling sync error, retrying...", e);
     }
   }, 3000);
-  
+
   // Mock ws object to prevent errors on global ws references
   ws = {
     readyState: 1, // WebSocket.OPEN
@@ -262,12 +269,12 @@ function initWebSocket() {
 function updateActiveRoundUI() {
   const activeLabel = document.getElementById('activePhaseDisplay');
   const activeLock = document.getElementById('activePhaseLockBadge');
-  
+
   const isLocked = settings.activeRound === 1 ? settings.round1Locked : settings.round2Locked;
-  
+
   activeLabel.textContent = `นับครั้งที่ ${settings.activeRound}`;
   activeLabel.style.backgroundColor = settings.activeRound === 1 ? 'var(--primary)' : 'var(--secondary)';
-  
+
   if (isLocked) {
     activeLock.className = "lock-badge locked";
     activeLock.innerHTML = `<svg style="width: 14.5px; height:14.5px; fill:currentColor" viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z"/></svg> ปิดระบบ (Locked)`;
@@ -280,11 +287,11 @@ function updateActiveRoundUI() {
 // Build Filter Dropdowns dynamically
 function rebuildFilters() {
   const dropdown = document.getElementById('locFilterDropdown');
-  
+
   if (filterMode === 'location') {
     // Collect unique locations sorted
     const locations = [...new Set(products.map(p => p.location))].filter(Boolean).sort();
-    
+
     dropdown.innerHTML = '<option value="">-- เลือก Location --</option>';
     locations.forEach(loc => {
       const opt = document.createElement('option');
@@ -292,7 +299,7 @@ function rebuildFilters() {
       opt.textContent = `${loc} (${products.filter(p => p.location === loc).length} รายการ)`;
       dropdown.appendChild(opt);
     });
-    
+
     // Restore previous selection if valid
     if (locations.includes(selectedFilterValue)) {
       dropdown.value = selectedFilterValue;
@@ -306,25 +313,25 @@ function rebuildFilters() {
       const char = p.productName ? p.productName.trim().charAt(0) : '';
       return char.toUpperCase();
     }))].filter(char => char && char.match(/[a-zA-Z\u0e01-\u0e2e]/)).sort(); // Thai A-Z, CPM etc.
-    
+
     const container = document.getElementById('filterSelectionArea');
     container.innerHTML = '';
-    
+
     if (letters.length === 0) {
       container.innerHTML = '<p style="color:var(--text-muted)">ไม่พบอักษรนำแรกของชื่อสินค้า</p>';
       return;
     }
-    
+
     const label = document.createElement('label');
     label.style.fontWeight = "600";
     label.style.width = "100%";
     label.style.marginBottom = "6px";
     label.textContent = "เลือกตัวอักษรแรกของสินค้าเพื่อคัดกรอง:";
     container.appendChild(label);
-    
+
     const grid = document.createElement('div');
     grid.className = 'letter-grid';
-    
+
     letters.forEach(letter => {
       const btn = document.createElement('button');
       btn.className = `letter-btn ${selectedFilterValue === letter ? 'active' : ''}`;
@@ -332,7 +339,7 @@ function rebuildFilters() {
       btn.onclick = () => selectAlphabetFilter(letter, btn);
       grid.appendChild(btn);
     });
-    
+
     container.appendChild(grid);
   }
 }
@@ -341,13 +348,13 @@ function rebuildFilters() {
 function rebuildDashFilters() {
   const locDropdown = document.getElementById('dashLocDropdown');
   const alphaDropdown = document.getElementById('dashAlphaDropdown');
-  
+
   if (!locDropdown || !alphaDropdown) return;
-  
+
   // 1. Rebuild Location Dropdown
   const currentLocVal = locDropdown.value;
   const locations = [...new Set(products.map(p => p.location))].filter(Boolean).sort();
-  
+
   locDropdown.innerHTML = '<option value="">-- แสดงทั้งหมด --</option>';
   locations.forEach(loc => {
     const opt = document.createElement('option');
@@ -355,20 +362,20 @@ function rebuildDashFilters() {
     opt.textContent = loc;
     locDropdown.appendChild(opt);
   });
-  
+
   if (locations.includes(currentLocVal)) {
     locDropdown.value = currentLocVal;
   } else {
     locDropdown.value = "";
   }
-  
+
   // 2. Rebuild Alphabet Dropdown
   const currentAlphaVal = alphaDropdown.value;
   const letters = [...new Set(products.map(p => {
     const char = p.productName ? p.productName.trim().charAt(0) : '';
     return char.toUpperCase();
   }))].filter(char => char && char.match(/[a-zA-Z\u0e01-\u0e2e]/)).sort();
-  
+
   alphaDropdown.innerHTML = '<option value="">-- แสดงทั้งหมด --</option>';
   letters.forEach(letter => {
     const opt = document.createElement('option');
@@ -376,7 +383,7 @@ function rebuildDashFilters() {
     opt.textContent = letter;
     alphaDropdown.appendChild(opt);
   });
-  
+
   if (letters.includes(currentAlphaVal)) {
     alphaDropdown.value = currentAlphaVal;
   } else {
@@ -390,40 +397,40 @@ function handleDashFilterChange() {
 
 function setDashCardFilter(filterValue) {
   dashCardFilter = filterValue;
-  
+
   if (filterValue === "all") {
     // Reset other inputs to clean state for a full show all!
     if (document.getElementById('dashSearchInput')) document.getElementById('dashSearchInput').value = "";
     if (document.getElementById('dashLocDropdown')) document.getElementById('dashLocDropdown').value = "";
     if (document.getElementById('dashAlphaDropdown')) document.getElementById('dashAlphaDropdown').value = "";
   }
-  
+
   renderDashboard();
 }
 
 function selectAlphabetFilter(letter, element) {
   document.querySelectorAll('.letter-btn').forEach(btn => btn.classList.remove('active'));
-  
+
   if (selectedFilterValue === letter) {
     selectedFilterValue = ""; // toggle off
   } else {
     selectedFilterValue = letter;
     element.classList.add('active');
   }
-  
+
   renderProducts();
 }
 
 function setFilterMode(mode) {
   filterMode = mode;
   selectedFilterValue = "";
-  
+
   document.getElementById('filterModeLoc').classList.toggle('active', mode === 'location');
   document.getElementById('filterModeAlpha').classList.toggle('active', mode === 'alphabet');
-  
+
   const container = document.getElementById('filterSelectionArea');
   container.innerHTML = '';
-  
+
   if (mode === 'location') {
     container.innerHTML = `
       <label for="locFilterDropdown" id="locFilterLabel" style="font-weight: 600;">เลือกสถานที่คลังสินค้า (Location):</label>
@@ -435,7 +442,7 @@ function setFilterMode(mode) {
   } else {
     rebuildFilters();
   }
-  
+
   renderProducts();
 }
 
@@ -455,14 +462,14 @@ function handleSearch() {
 function renderProducts() {
   const listContainer = document.getElementById('productList');
   listContainer.innerHTML = '';
-  
+
   // Apply filtering rules
   let filtered = products;
-  
+
   // 1. Text Search override / combine
   if (searchQuery !== "") {
-    filtered = filtered.filter(p => 
-      p.productCode.toLowerCase().includes(searchQuery) || 
+    filtered = filtered.filter(p =>
+      p.productCode.toLowerCase().includes(searchQuery) ||
       p.productName.toLowerCase().includes(searchQuery)
     );
   } else {
@@ -477,14 +484,14 @@ function renderProducts() {
       `;
       return;
     }
-    
+
     if (filterMode === 'location') {
       filtered = filtered.filter(p => p.location === selectedFilterValue);
     } else {
       filtered = filtered.filter(p => p.productName && p.productName.trim().charAt(0).toUpperCase() === selectedFilterValue);
     }
   }
-  
+
   if (filtered.length === 0) {
     listContainer.innerHTML = `
       <div class="panel-card" style="text-align: center; color: var(--text-muted); padding: 32px 20px;">
@@ -493,35 +500,35 @@ function renderProducts() {
     `;
     return;
   }
-  
+
   // Decide which input field is editable in UI based on active round and filter mode
   const activeRound = settings.activeRound;
   const isRound1 = activeRound === 1;
   const isLocked = isRound1 ? settings.round1Locked : settings.round2Locked;
-  const targetField = isRound1 
+  const targetField = isRound1
     ? (filterMode === 'location' ? 'count_l1' : 'count_a1')
     : (filterMode === 'location' ? 'count_l2' : 'count_a2');
-    
+
   filtered.forEach(p => {
     const card = document.createElement('div');
     card.className = 'product-card slide-up';
     card.id = `prodCard-${p.productNo}`;
-    
+
     const countVal = p[targetField];
     const displayCountVal = countVal === null ? "" : countVal;
-    
+
     // Prefix stamp variables
     const prefix = targetField.substring(6); // "l1", "a1", "l2", "a2"
     const userStamped = p[`user_${prefix}`];
     const dateStamped = p[`datetime_${prefix}`];
-    
+
     let stampText = `<span style="color:var(--text-muted);">ยังไม่ถูกบันทึก</span>`;
     if (userStamped && dateStamped) {
       const dt = new Date(dateStamped);
       const timeStr = `${dt.getHours().toString().padStart(2, '0')}:${dt.getMinutes().toString().padStart(2, '0')}`;
       stampText = `ผู้บันทึก: <span class="stamp-user">${userStamped}</span> (${timeStr})`;
     }
-    
+
     card.innerHTML = `
       <div class="product-info-column">
         <div class="product-meta">
@@ -559,7 +566,7 @@ function renderProducts() {
         <div class="stamp-info" id="stamp-${p.productNo}">${stampText}</div>
       </div>
     `;
-    
+
     listContainer.appendChild(card);
   });
 }
@@ -568,29 +575,29 @@ function renderProducts() {
 function updateProductUIItem(product) {
   const card = document.getElementById(`prodCard-${product.productNo}`);
   if (!card) return; // Not in currently rendered filter view, skip UI flash
-  
+
   // Decide active field
   const activeRound = settings.activeRound;
   const isRound1 = activeRound === 1;
-  const targetField = isRound1 
+  const targetField = isRound1
     ? (filterMode === 'location' ? 'count_l1' : 'count_a1')
     : (filterMode === 'location' ? 'count_l2' : 'count_a2');
-    
+
   const input = document.getElementById(`input-${product.productNo}`);
   const stamp = document.getElementById(`stamp-${product.productNo}`);
   const saved = document.getElementById(`saved-${product.productNo}`);
-  
+
   const value = product[targetField];
-  
+
   if (input && document.activeElement !== input) {
     input.value = value === null ? "" : value;
   }
-  
+
   // Update timestamp stamp
   const prefix = targetField.substring(6); // "l1", "a1", etc
   const userStamped = product[`user_${prefix}`];
   const dateStamped = product[`datetime_${prefix}`];
-  
+
   if (userStamped && dateStamped) {
     const dt = new Date(dateStamped);
     const timeStr = `${dt.getHours().toString().padStart(2, '0')}:${dt.getMinutes().toString().padStart(2, '0')}`;
@@ -598,7 +605,7 @@ function updateProductUIItem(product) {
   } else {
     stamp.innerHTML = `<span style="color:var(--text-muted);">ยังไม่ถูกบันทึก</span>`;
   }
-  
+
   // micro-animation checking effect
   if (saved) {
     saved.classList.add('show');
@@ -608,7 +615,7 @@ function updateProductUIItem(product) {
       saved.style.animation = '';
     }, 1500);
   }
-  
+
   // Subtle card background flash
   card.style.transition = 'none';
   card.style.backgroundColor = 'var(--primary-light)';
@@ -622,11 +629,11 @@ function updateProductUIItem(product) {
 function adjustCount(productNo, field, amount) {
   const input = document.getElementById(`input-${productNo}`);
   if (!input) return;
-  
+
   let currentVal = input.value === "" ? 0 : Number(input.value);
   let newVal = Math.max(0, currentVal + amount);
   input.value = newVal;
-  
+
   saveCount(productNo, field, newVal);
 }
 
@@ -634,11 +641,11 @@ function adjustCount(productNo, field, amount) {
 function saveCount(productNo, field, value) {
   // If empty input or invalid character, set to null
   const cleanedVal = value === "" || isNaN(value) ? null : Number(value);
-  
+
   // Optimistically flash save checkmark
   const indicator = document.getElementById(`saved-${productNo}`);
   if (indicator) indicator.classList.add('show');
-  
+
   fetch('/api/products/update', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -649,45 +656,45 @@ function saveCount(productNo, field, value) {
       username: currentUser
     })
   })
-  .then(res => res.json())
-  .then(data => {
-    if (data.error) {
-      alert("⚠️ บันทึกข้อมูลล้มเหลว: " + data.error);
-      if (indicator) indicator.classList.remove('show');
-      renderProducts(); // refresh UI to original values
-    } else {
-      // WebSocket will broadcast and handle stamp update for all, including us!
-      setTimeout(() => {
+    .then(res => res.json())
+    .then(data => {
+      if (data.error) {
+        alert("⚠️ บันทึกข้อมูลล้มเหลว: " + data.error);
         if (indicator) indicator.classList.remove('show');
-      }, 1000);
-    }
-  })
-  .catch(err => {
-    console.error("Save API failed:", err);
-    if (indicator) indicator.classList.remove('show');
-  });
+        renderProducts(); // refresh UI to original values
+      } else {
+        // WebSocket will broadcast and handle stamp update for all, including us!
+        setTimeout(() => {
+          if (indicator) indicator.classList.remove('show');
+        }, 1000);
+      }
+    })
+    .catch(err => {
+      console.error("Save API failed:", err);
+      if (indicator) indicator.classList.remove('show');
+    });
 }
 
 // Render Dashboard reports
 function renderDashboard() {
   const activeRound = settings.activeRound;
-  
+
   // 1. We count overall progress cards based on the entire products list
   let overallCounted = 0;
   let overallRemaining = 0;
   let overallDiscrepancy = 0;
   let overallDiffQty = 0;
   let overallDiffValue = 0;
-  
+
   products.forEach(p => {
     const qtyR1 = (p.count_l1 || 0) + (p.count_a1 || 0);
     const qtyR2 = (p.count_l2 || 0) + (p.count_a2 || 0);
     const isCountedR1 = p.count_l1 !== null || p.count_a1 !== null;
     const isCountedR2 = p.count_l2 !== null || p.count_a2 !== null;
-    
+
     let netCount = 0;
     let isActiveCounted = false;
-    
+
     if (isCountedR2) {
       netCount = qtyR2;
       isActiveCounted = true;
@@ -695,23 +702,23 @@ function renderDashboard() {
       netCount = qtyR1;
       isActiveCounted = true;
     }
-    
+
     if (isActiveCounted) {
       overallCounted++;
     } else {
       overallRemaining++;
     }
-    
+
     const variance = netCount - p.systemQty;
     const monetaryDiff = variance * p.averagePrice;
-    
+
     if (isActiveCounted && variance !== 0) {
       overallDiscrepancy++;
       overallDiffQty += Math.abs(variance);
       overallDiffValue += Math.abs(monetaryDiff);
     }
   });
-  
+
   // Set overall stats values on dashboard cards
   const totalCount = products.length;
   document.getElementById('dashCountedUnique').textContent = `${overallCounted} / ${totalCount}`;
@@ -720,14 +727,14 @@ function renderDashboard() {
   document.getElementById('dashRemainingUnique').textContent = overallRemaining;
   document.getElementById('dashDiscrepancyCount').textContent = overallDiscrepancy;
   document.getElementById('dashTotalDiffQty').textContent = overallDiffQty;
-  document.getElementById('dashTotalDiffVal').textContent = `฿${overallDiffValue.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
+  document.getElementById('dashTotalDiffVal').textContent = `฿${overallDiffValue.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   // Update card active styles visually
   const cardCounted = document.getElementById('cardCounted');
   const cardRemaining = document.getElementById('cardRemaining');
   const cardDiscrepancy = document.getElementById('cardDiscrepancy');
   const cardVariance = document.getElementById('cardVariance');
-  
+
   if (cardCounted) cardCounted.classList.toggle('active-card', dashCardFilter === 'counted');
   if (cardRemaining) cardRemaining.classList.toggle('active-card', dashCardFilter === 'remaining');
   if (cardDiscrepancy) cardDiscrepancy.classList.toggle('active-card', dashCardFilter === 'discrepancy');
@@ -737,10 +744,10 @@ function renderDashboard() {
   const searchVal = document.getElementById('dashSearchInput') ? document.getElementById('dashSearchInput').value.trim().toLowerCase() : "";
   const locVal = document.getElementById('dashLocDropdown') ? document.getElementById('dashLocDropdown').value : "";
   const alphaVal = document.getElementById('dashAlphaDropdown') ? document.getElementById('dashAlphaDropdown').value : "";
-  
+
   // 3. Filter products for the table
   let filtered = products;
-  
+
   // Apply card filter first
   if (dashCardFilter === "counted") {
     filtered = filtered.filter(p => {
@@ -756,34 +763,34 @@ function renderDashboard() {
       const isCountedR2 = p.count_l2 !== null || p.count_a2 !== null;
       const isActiveCounted = isCountedR2 || isCountedR1;
       if (!isActiveCounted) return false;
-      
+
       const qtyR1 = (p.count_l1 || 0) + (p.count_a1 || 0);
       const qtyR2 = (p.count_l2 || 0) + (p.count_a2 || 0);
       const netCount = isCountedR2 ? qtyR2 : qtyR1;
       return netCount - p.systemQty !== 0;
     });
   }
-  
+
   if (searchVal !== "") {
-    filtered = filtered.filter(p => 
-      p.productCode.toLowerCase().includes(searchVal) || 
-      p.productName.toLowerCase().includes(searchVal) || 
+    filtered = filtered.filter(p =>
+      p.productCode.toLowerCase().includes(searchVal) ||
+      p.productName.toLowerCase().includes(searchVal) ||
       p.location.toLowerCase().includes(searchVal)
     );
   }
-  
+
   if (locVal !== "") {
     filtered = filtered.filter(p => p.location === locVal);
   }
-  
+
   if (alphaVal !== "") {
     filtered = filtered.filter(p => p.productName && p.productName.trim().charAt(0).toUpperCase() === alphaVal);
   }
-  
+
   // 4. Render filtered rows in table tbody
   const reportBody = document.getElementById('discrepancyTableBody');
   reportBody.innerHTML = '';
-  
+
   // Columns sums for filtered rows
   let sumSysQty = 0;
   let sumL1 = 0; let hasL1 = false;
@@ -801,10 +808,10 @@ function renderDashboard() {
     const qtyR2 = (p.count_l2 || 0) + (p.count_a2 || 0);
     const isCountedR1 = p.count_l1 !== null || p.count_a1 !== null;
     const isCountedR2 = p.count_l2 !== null || p.count_a2 !== null;
-    
+
     let netCount = 0;
     let isActiveCounted = false;
-    
+
     if (isCountedR2) {
       netCount = qtyR2;
       isActiveCounted = true;
@@ -812,29 +819,29 @@ function renderDashboard() {
       netCount = qtyR1;
       isActiveCounted = true;
     }
-    
+
     const variance = netCount - p.systemQty;
     const monetaryDiff = variance * p.averagePrice;
-    
+
     // Accumulate sums
     sumSysQty += p.systemQty;
     if (p.count_l1 !== null) { sumL1 += p.count_l1; hasL1 = true; }
     if (p.count_a1 !== null) { sumA1 += p.count_a1; hasA1 = true; }
     if (isCountedR1) { sumR1 += qtyR1; hasR1 = true; }
-    
+
     if (p.count_l2 !== null) { sumL2 += p.count_l2; hasL2 = true; }
     if (p.count_a2 !== null) { sumA2 += p.count_a2; hasA2 = true; }
     if (isCountedR2) { sumR2 += qtyR2; hasR2 = true; }
-    
+
     if (isActiveCounted) {
       sumNet += netCount;
       hasNet = true;
       sumVar += variance;
       sumValVar += monetaryDiff;
     }
-    
+
     const tr = document.createElement('tr');
-    
+
     if (!isActiveCounted) {
       tr.style.opacity = 0.65;
     } else if (variance === 0) {
@@ -844,7 +851,7 @@ function renderDashboard() {
     } else {
       tr.className = 'row-diff-minor';
     }
-    
+
     let statusBadge = `<span style="color:var(--text-muted); font-weight:600;">ยังไม่นับ</span>`;
     if (isActiveCounted) {
       if (variance === 0) {
@@ -855,7 +862,7 @@ function renderDashboard() {
         statusBadge = `<span style="color:var(--danger); font-weight:700;">📉 ขาด (${variance})</span>`;
       }
     }
-    
+
     tr.innerHTML = `
       <td>${p.productNo}</td>
       <td><strong>${p.productCode}</strong></td>
@@ -873,22 +880,22 @@ function renderDashboard() {
       
       <td><strong style="color:var(--primary-hover); font-size:14.5px;">${isActiveCounted ? netCount : '-'}</strong></td>
       <td style="font-weight:700;">${isActiveCounted ? (variance > 0 ? `+${variance}` : variance) : '-'}</td>
-      <td>${isActiveCounted ? `฿${monetaryDiff.toLocaleString('th-TH', {minimumFractionDigits:2, maximumFractionDigits:2})}` : '-'}</td>
+      <td>${isActiveCounted ? `฿${monetaryDiff.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'}</td>
       <td>${statusBadge}</td>
     `;
-    
+
     reportBody.appendChild(tr);
   });
-  
+
   if (filtered.length === 0) {
     reportBody.innerHTML = '<tr><td colspan="15" style="text-align: center; color: var(--text-muted); padding: 24px 0;">ไม่พบข้อมูลสินค้าตามคัดกรอง หรือยังไม่มีสินค้าถูกนำเข้า</td></tr>';
   }
-  
+
   // 5. Render foot totals row inside discrepancyTableFoot
   const reportFoot = document.getElementById('discrepancyTableFoot');
   if (reportFoot) {
     reportFoot.innerHTML = '';
-    
+
     if (filtered.length > 0) {
       const footTr = document.createElement('tr');
       footTr.innerHTML = `
@@ -902,7 +909,7 @@ function renderDashboard() {
         <td style="font-weight:700;">${hasR2 ? sumR2 : '-'}</td>
         <td><strong>${hasNet ? sumNet : '-'}</strong></td>
         <td style="font-weight:700; color:${sumVar === 0 ? 'var(--text-main)' : (sumVar > 0 ? 'var(--warning)' : 'var(--danger)')}">${sumVar > 0 ? `+${sumVar}` : sumVar}</td>
-        <td style="font-weight:700; color:${sumValVar === 0 ? 'var(--text-main)' : (sumValVar > 0 ? 'var(--warning)' : 'var(--danger)')}">฿${sumValVar.toLocaleString('th-TH', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</td>
+        <td style="font-weight:700; color:${sumValVar === 0 ? 'var(--text-main)' : (sumValVar > 0 ? 'var(--warning)' : 'var(--danger)')}">฿${sumValVar.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
         <td></td>
       `;
       reportFoot.appendChild(footTr);
@@ -914,17 +921,17 @@ function renderDashboard() {
 function renderAuditLogs() {
   const container = document.getElementById('auditLogContainer');
   if (!container) return;
-  
+
   container.innerHTML = '';
-  
+
   if (logs.length === 0) {
     container.innerHTML = '<div class="audit-item">ไม่มีกิจกรรมความเคลื่อนไหวในประวัติ</div>';
     return;
   }
-  
+
   logs.forEach(log => {
     const item = document.createElement('div');
-    
+
     // Choose styling based on action contents
     let levelClass = '';
     if (log.action.includes('อัปเดต') || log.action.includes('ล็อก')) {
@@ -932,12 +939,12 @@ function renderAuditLogs() {
     } else if (log.action.includes('นับสินค้า')) {
       levelClass = 'success';
     }
-    
+
     item.className = `audit-item ${levelClass}`;
-    
+
     const dt = new Date(log.timestamp);
-    const dateStr = `${dt.getDate()}/${dt.getMonth()+1} ${dt.getHours().toString().padStart(2, '0')}:${dt.getMinutes().toString().padStart(2, '0')}:${dt.getSeconds().toString().padStart(2, '0')}`;
-    
+    const dateStr = `${dt.getDate()}/${dt.getMonth() + 1} ${dt.getHours().toString().padStart(2, '0')}:${dt.getMinutes().toString().padStart(2, '0')}:${dt.getSeconds().toString().padStart(2, '0')}`;
+
     item.innerHTML = `
       <div>
         <span class="audit-user">${log.username}</span>
@@ -945,7 +952,7 @@ function renderAuditLogs() {
       </div>
       <span class="audit-time">${dateStr}</span>
     `;
-    
+
     container.appendChild(item);
   });
 }
@@ -955,15 +962,15 @@ function switchTab(tabId) {
   // Toggle Nav active state
   document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
   document.getElementById(`tab${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`).classList.add('active');
-  
+
   // Hide all sections
   document.getElementById('sectStockCount').style.display = 'none';
   document.getElementById('sectDashboard').style.display = 'none';
   document.getElementById('sectAdminPanel').style.display = 'none';
-  
+
   // Show active
   document.getElementById(`sect${tabId.charAt(0).toUpperCase() + tabId.slice(1)}`).style.display = 'block';
-  
+
   // Auto recalculate or refresh when switching to dashboard
   if (tabId === 'dashboard') {
     renderDashboard();
@@ -975,7 +982,7 @@ function updateAdminSettings() {
   const activeRound = Number(document.getElementById('adminActiveRound').value);
   const round1Locked = document.getElementById('lockRound1Check').checked;
   const round2Locked = document.getElementById('lockRound2Check').checked;
-  
+
   fetch('/api/settings/update', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -988,18 +995,18 @@ function updateAdminSettings() {
       }
     })
   })
-  .then(res => res.json())
-  .then(data => {
-    if (data.error) {
-      alert("⚠️ บันทึกการตั้งค่าล้มเหลว: " + data.error);
-    }
-  });
+    .then(res => res.json())
+    .then(data => {
+      if (data.error) {
+        alert("⚠️ บันทึกการตั้งค่าล้มเหลว: " + data.error);
+      }
+    });
 }
 
 // Reset stock counts or rebuild entire system
 function triggerSystemReset() {
   const confirmWipe = confirm("⚠️ คุณแน่ใจหรือไม่ว่าต้องการรีเซ็ตข้อมูลระบบ?\n\n- กด 'ตกลง' เพื่อรีเซ็ตค่ากลับเป็นสินค้าทดลองตัวอย่างจากระบบ\n- กด 'ยกเลิก' เพื่อล้างข้อมูลตัวเลขนับสินค้าเท่านั้น แต่คงรายการสินค้าที่อิมพอร์ตไว้");
-  
+
   fetch('/api/reset', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1008,35 +1015,35 @@ function triggerSystemReset() {
       clearCountsOnly: !confirmWipe
     })
   })
-  .then(res => res.json())
-  .then(data => {
-    alert("🟢 ดำเนินการรีเซ็ตระบบและซิงโครไนซ์ข้อมูลเรียบร้อยแล้ว!");
-  });
+    .then(res => res.json())
+    .then(data => {
+      alert("🟢 ดำเนินการรีเซ็ตระบบและซิงโครไนซ์ข้อมูลเรียบร้อยแล้ว!");
+    });
 }
 
 // Excel Import parsing using SheetJS
 function handleExcelImport(event) {
   const files = event.target.files;
   if (!files || files.length === 0) return;
-  
+
   const file = files[0];
   const reader = new FileReader();
-  
+
   reader.onload = (e) => {
     try {
       const data = new Uint8Array(e.target.result);
       const workbook = XLSX.read(data, { type: 'array' });
-      
+
       // Parse first sheet
       const firstSheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[firstSheetName];
       const jsonRaw = XLSX.utils.sheet_to_json(worksheet);
-      
+
       if (jsonRaw.length === 0) {
         alert("⚠️ ไฟล์ Excel ว่างเปล่า หรือไม่ถูกต้อง");
         return;
       }
-      
+
       // Send raw records to server api for standardization
       fetch('/api/import', {
         method: 'POST',
@@ -1046,23 +1053,23 @@ function handleExcelImport(event) {
           products: jsonRaw
         })
       })
-      .then(res => res.json())
-      .then(resData => {
-        if (resData.error) {
-          alert("⚠️ นำเข้าไฟล์ Excel ล้มเหลว: " + resData.error);
-        } else {
-          alert(`🟢 นำเข้าสินค้าใหม่สำเร็จจำนวน ${resData.count} รายการ เรียบร้อยแล้ว!`);
-          document.getElementById('excelFileInput').value = '';
-          switchTab('stockCount'); // return to counter
-        }
-      });
-      
+        .then(res => res.json())
+        .then(resData => {
+          if (resData.error) {
+            alert("⚠️ นำเข้าไฟล์ Excel ล้มเหลว: " + resData.error);
+          } else {
+            alert(`🟢 นำเข้าสินค้าใหม่สำเร็จจำนวน ${resData.count} รายการ เรียบร้อยแล้ว!`);
+            document.getElementById('excelFileInput').value = '';
+            switchTab('stockCount'); // return to counter
+          }
+        });
+
     } catch (err) {
       console.error(err);
       alert("⚠️ เกิดข้อผิดพลาดในการวิเคราะห์ไฟล์ Excel โปรดตรวจสอบรูปแบบให้ถูกต้อง");
     }
   };
-  
+
   reader.readAsArrayBuffer(file);
 }
 
@@ -1072,21 +1079,21 @@ function exportToExcel() {
     alert("⚠️ ไม่มีข้อมูลสินค้าในการจัดส่งออกไฟล์ Excel");
     return;
   }
-  
+
   // Map our database schema into an elegant layout for the audit report
   const exportData = products.map(p => {
     // Round 1 sum
     const isCountedR1 = p.count_l1 !== null || p.count_a1 !== null;
     const r1Sum = isCountedR1 ? (p.count_l1 || 0) + (p.count_a1 || 0) : null;
-    
+
     // Round 2 sum
     const isCountedR2 = p.count_l2 !== null || p.count_a2 !== null;
     const r2Sum = isCountedR2 ? (p.count_l2 || 0) + (p.count_a2 || 0) : null;
-    
+
     // Final Net evaluated count based on hierarchy
     let netCount = null;
     let activeSource = "ไม่ได้นับ";
-    
+
     if (isCountedR2) {
       netCount = r2Sum;
       activeSource = "นับรอบที่ 2 (หลัก)";
@@ -1094,17 +1101,17 @@ function exportToExcel() {
       netCount = r1Sum;
       activeSource = "นับรอบที่ 1";
     }
-    
+
     const variance = netCount !== null ? netCount - p.systemQty : null;
     const monetaryDiff = variance !== null ? variance * p.averagePrice : null;
-    
+
     let resultStatus = "ยังไม่ได้นับ";
     if (netCount !== null) {
       if (variance === 0) resultStatus = "ยอดตรง (Matched)";
       else if (variance > 0) resultStatus = "ยอดเกิน (Excess)";
       else resultStatus = "ยอดขาด (Shortage)";
     }
-    
+
     return {
       "ลำดับ (No)": p.productNo,
       "รหัสสินค้า (Product Code / SKU)": p.productCode,
@@ -1128,12 +1135,12 @@ function exportToExcel() {
       "สรุปผลการตรวจสอบ (Audit Result)": resultStatus
     };
   });
-  
+
   // Create XLSX Worksheet & Workbook
   const worksheet = XLSX.utils.json_to_sheet(exportData);
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, "Stock Count Audit Report");
-  
+
   // Apply visual styling properties or column widths automatically
   const cols = [
     { wch: 8 },  // No
@@ -1158,12 +1165,12 @@ function exportToExcel() {
     { wch: 22 }  // Audit Result
   ];
   worksheet['!cols'] = cols;
-  
+
   // Export binary structure and download file
   const today = new Date();
-  const dateStr = `${today.getFullYear()}-${(today.getMonth()+1).toString().padStart(2,'0')}-${today.getDate().toString().padStart(2,'0')}`;
+  const dateStr = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, '0')}-${today.getDate().toString().padStart(2, '0')}`;
   const filename = `NewMed_Stock_Report_${dateStr}.xlsx`;
-  
+
   XLSX.writeFile(workbook, filename);
   playScanSound(true);
 }
@@ -1174,12 +1181,12 @@ function openScanner() {
   const feedback = document.getElementById('scannerFeedback');
   modal.style.display = 'flex';
   feedback.textContent = "กำลังค้นหากล้องและเปิดใช้งาน...";
-  
+
   // Start html5 QR scanner
   try {
     html5QrScanner = new Html5Qrcode("reader");
     const config = { fps: 10, qrbox: { width: 250, height: 180 } };
-    
+
     html5QrScanner.start(
       { facingMode: "environment" }, // back camera prefer
       config,
@@ -1200,7 +1207,7 @@ function openScanner() {
 function closeScanner() {
   const modal = document.getElementById('scannerModal');
   modal.style.display = 'none';
-  
+
   if (html5QrScanner) {
     html5QrScanner.stop().then(() => {
       console.log("Scanner stopped.");
@@ -1214,27 +1221,27 @@ function closeScanner() {
 function onScanSuccess(decodedText, decodedResult) {
   const feedback = document.getElementById('scannerFeedback');
   const skuQuery = decodedText.trim();
-  
+
   feedback.innerHTML = `<span style="color:var(--success)">🎯 สแกนสำเร็จ: ${skuQuery}</span>`;
   playScanSound(true);
-  
+
   // Search product in database matching SKU
   const matched = products.find(p => p.productCode.toLowerCase() === skuQuery.toLowerCase());
-  
+
   if (matched) {
     feedback.innerHTML += `<br><span style="color:var(--success)">พบสินค้า: ${matched.productName}</span>`;
-    
+
     // Clear normal searching input
     document.getElementById('skuSearchField').value = matched.productCode;
     searchQuery = matched.productCode.toLowerCase();
-    
+
     // Turn off filters so we display search overrides
-    selectedFilterValue = ""; 
-    
+    selectedFilterValue = "";
+
     setTimeout(() => {
       closeScanner();
       renderProducts();
-      
+
       // Auto-focus the input of matched product card for quick typing!
       setTimeout(() => {
         const input = document.getElementById(`input-${matched.productNo}`);
@@ -1243,7 +1250,7 @@ function onScanSuccess(decodedText, decodedResult) {
           input.select();
         }
       }, 300);
-      
+
     }, 1200);
   } else {
     feedback.innerHTML += `<br><span style="color:var(--danger)">❌ ไม่พบสินค้ารหัส ${skuQuery} ในระบบ</span>`;
@@ -1263,7 +1270,7 @@ function toggleManageRolePin() {
   const role = document.getElementById('manageRole').value;
   const pinGroup = document.getElementById('managePinGroup');
   const pinInput = document.getElementById('managePin');
-  
+
   if (role === 'admin') {
     pinGroup.style.display = 'block';
     pinInput.setAttribute('required', 'true');
@@ -1277,28 +1284,28 @@ function toggleManageRolePin() {
 function renderUsers() {
   const tableBody = document.getElementById('usersTableBody');
   if (!tableBody) return;
-  
+
   tableBody.innerHTML = '';
-  
+
   if (users.length === 0) {
     tableBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted);">ไม่พบข้อมูลผู้ใช้ในระบบ</td></tr>';
     return;
   }
-  
+
   users.forEach((user, idx) => {
     const tr = document.createElement('tr');
-    
+
     // Disable delete button for the currently logged-in user OR if there's only 1 admin left
     const isSelf = user.username.toLowerCase() === currentUser.toLowerCase();
     const isAdmin = user.role === 'admin';
     const totalAdmins = users.filter(u => u.role === 'admin').length;
     const canDelete = !isSelf && (!isAdmin || totalAdmins > 1);
-    
+
     // PIN display masking (hover to reveal)
-    const pinDisplay = user.pin 
-      ? `<span class="pin-masked" title="ชี้เพื่อดู PIN" style="letter-spacing:2px; font-weight:600; cursor:help;">****</span>` 
+    const pinDisplay = user.pin
+      ? `<span class="pin-masked" title="ชี้เพื่อดู PIN" style="letter-spacing:2px; font-weight:600; cursor:help;">****</span>`
       : `<span style="color:var(--text-muted); font-style:italic;">-</span>`;
-      
+
     tr.innerHTML = `
       <td>${idx + 1}</td>
       <td><strong>${user.username}</strong> ${isSelf ? '<span class="user-badge" style="padding:1px 6px; font-size:10px;">คุณ</span>' : ''}</td>
@@ -1316,7 +1323,7 @@ function renderUsers() {
         <button class="btn btn-danger" onclick="deleteUser(${user.id})" style="padding: 4px 10px; font-size: 12.5px;" ${canDelete ? '' : 'disabled'}>🗑️ ลบ</button>
       </td>
     `;
-    
+
     tableBody.appendChild(tr);
   });
 }
@@ -1326,12 +1333,12 @@ function handleUserFormSubmit() {
   const username = document.getElementById('manageUsername').value.trim();
   const role = document.getElementById('manageRole').value;
   const pin = document.getElementById('managePin').value;
-  
+
   if (!username) {
     alert("โปรดกรอกชื่อผู้ใช้งาน");
     return;
   }
-  
+
   fetch('/api/users/save', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1343,42 +1350,42 @@ function handleUserFormSubmit() {
       adminUsername: currentUser
     })
   })
-  .then(res => res.json())
-  .then(data => {
-    if (data.error) {
-      alert("⚠️ บันทึกผู้ใช้ไม่สำเร็จ: " + data.error);
-    } else {
-      alert("🟢 บันทึกข้อมูลผู้ใช้งานเรียบร้อยแล้ว!");
-      resetUserForm();
-    }
-  })
-  .catch(err => {
-    console.error("User save error:", err);
-  });
+    .then(res => res.json())
+    .then(data => {
+      if (data.error) {
+        alert("⚠️ บันทึกผู้ใช้ไม่สำเร็จ: " + data.error);
+      } else {
+        alert("🟢 บันทึกข้อมูลผู้ใช้งานเรียบร้อยแล้ว!");
+        resetUserForm();
+      }
+    })
+    .catch(err => {
+      console.error("User save error:", err);
+    });
 }
 
 function editUser(userId) {
   const user = users.find(u => u.id === userId);
   if (!user) return;
-  
+
   document.getElementById('manageUserId').value = user.id;
   document.getElementById('manageUsername').value = user.username;
   document.getElementById('manageRole').value = user.role;
   document.getElementById('managePin').value = user.pin || '';
-  
+
   document.getElementById('userFormTitle').innerHTML = `✏️ แก้ไขผู้ใช้งาน: ${user.username}`;
   document.getElementById('cancelUserEditBtn').style.display = 'inline-flex';
-  
+
   toggleManageRolePin();
 }
 
 function deleteUser(userId) {
   const user = users.find(u => u.id === userId);
   if (!user) return;
-  
+
   const confirmDel = confirm(`⚠️ คุณแน่ใจหรือไม่ว่าต้องการลบผู้ใช้งาน: ${user.username}?`);
   if (!confirmDel) return;
-  
+
   fetch('/api/users/delete', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1387,17 +1394,17 @@ function deleteUser(userId) {
       adminUsername: currentUser
     })
   })
-  .then(res => res.json())
-  .then(data => {
-    if (data.error) {
-      alert("⚠️ ลบผู้ใช้ไม่สำเร็จ: " + data.error);
-    } else {
-      alert("🟢 ลบผู้ใช้งานเรียบร้อยแล้ว!");
-    }
-  })
-  .catch(err => {
-    console.error("User delete error:", err);
-  });
+    .then(res => res.json())
+    .then(data => {
+      if (data.error) {
+        alert("⚠️ ลบผู้ใช้ไม่สำเร็จ: " + data.error);
+      } else {
+        alert("🟢 ลบผู้ใช้งานเรียบร้อยแล้ว!");
+      }
+    })
+    .catch(err => {
+      console.error("User delete error:", err);
+    });
 }
 
 function resetUserForm() {
@@ -1405,9 +1412,9 @@ function resetUserForm() {
   document.getElementById('manageUsername').value = '';
   document.getElementById('manageRole').value = 'user';
   document.getElementById('managePin').value = '';
-  
+
   document.getElementById('userFormTitle').innerHTML = `➕ เพิ่มผู้ใช้งานใหม่ (Add User)`;
   document.getElementById('cancelUserEditBtn').style.display = 'none';
-  
+
   toggleManageRolePin();
 }
