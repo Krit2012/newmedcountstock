@@ -91,10 +91,23 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 
 // Form login submit
-document.getElementById('loginForm').addEventListener('submit', (e) => {
+document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const usernameVal = document.getElementById('usernameInput').value.trim().toLowerCase();
   const pinVal = document.getElementById('pinInput').value.trim();
+
+  // Always fetch latest users from the database/backend first
+  try {
+    const response = await fetch('/api/data');
+    if (response.ok) {
+      const data = await response.json();
+      if (data && data.users) {
+        users = data.users || [];
+      }
+    }
+  } catch (err) {
+    console.warn("Could not fetch latest users from backend on login, using local cache:", err);
+  }
 
   // Find user in database users
   const userRecord = users.find(u => u.username.toLowerCase() === usernameVal);

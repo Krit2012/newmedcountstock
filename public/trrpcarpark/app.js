@@ -1,5 +1,4 @@
 // Core State Models
-let slots = [];
 let logs = [];
 let monthlyVehicles = [];
 let users = [];
@@ -8,6 +7,7 @@ let activeScreen = 'checkin'; // Defaults to checkin (first menu option)
 
 // Selected date for dashboard filter (defaults to today)
 let selectedDashDate = new Date().toISOString().split('T')[0];
+let dashboardFilter = 'all'; // Filters: 'all', 'parked', 'checked_out', 'revenue'
 
 // Rate Configuration
 const HOURLY_RATE = 20; // 20 THB/hr
@@ -74,16 +74,8 @@ function initTheme() {
 // Load and Seed Database
 function loadData() {
   // 1. Users
-  const storedUsers = localStorage.getItem('trrp_db_users');
-  if (storedUsers) {
-    users = JSON.parse(storedUsers);
-  } else {
-    users = [
-      { id: 1, username: 'admin', role: 'admin', pass: '1234' },
-      { id: 2, username: 'user1', role: 'user', pass: '1234' }
-    ];
-    localStorage.setItem('trrp_db_users', JSON.stringify(users));
-  }
+  loadUsersFromLocalStorage();
+  syncUsersWithBackend();
 
   // 2. Monthly Vehicles
   const storedMonthly = localStorage.getItem('trrp_db_monthly');
@@ -102,18 +94,7 @@ function loadData() {
     localStorage.setItem('trrp_db_monthly', JSON.stringify(monthlyVehicles));
   }
 
-  // 3. Slots (50 Parking Slots: A01-A25, B01-B25)
-  slots = [];
-  // Zone A (General slots)
-  for (let i = 1; i <= 25; i++) {
-    slots.push({ id: `A${String(i).padStart(2, '0')}`, zone: 'A', isVip: false });
-  }
-  // Zone B (VIP/Large vehicle slots)
-  for (let i = 1; i <= 25; i++) {
-    slots.push({ id: `B${String(i).padStart(2, '0')}`, zone: 'B', isVip: i <= 5 });
-  }
-
-  // 4. Logs (Check-in & Check-out records)
+  // 3. Logs (Check-in & Check-out records)
   const storedLogs = localStorage.getItem('trrp_db_logs');
   if (storedLogs) {
     logs = JSON.parse(storedLogs);
@@ -124,7 +105,6 @@ function loadData() {
       {
         id: 10001,
         plate: '1กก1111',
-        slotId: 'A03',
         timeIn: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 10).toISOString(),
         timeOut: null,
         createdBy: 'admin',
@@ -138,7 +118,6 @@ function loadData() {
       {
         id: 10002,
         plate: '2กก2222',
-        slotId: 'A07',
         timeIn: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 10, 15).toISOString(),
         timeOut: null,
         createdBy: 'admin',
@@ -152,7 +131,6 @@ function loadData() {
       {
         id: 10003,
         plate: '3กก3333',
-        slotId: 'B02',
         timeIn: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 11, 30).toISOString(),
         timeOut: null,
         createdBy: 'admin',
@@ -212,14 +190,20 @@ function checkSession() {
 }
 
 // User Actions: Login
-function handleLogin() {
+async function handleLogin() {
   const userVal = document.getElementById('loginUser').value.trim();
-  const passVal = document.getElementById('loginPass').value;
+  const passVal = document.getElementById('loginPass').value.trim(); // Trim password to prevent trailing space failures
   const errMsg = document.getElementById('loginErrorMsg');
   
   errMsg.style.display = 'none';
   
-  const matchedUser = users.find(u => u.username.toLowerCase() === userVal.toLowerCase() && u.pass === passVal);
+  // Always fetch latest users from the database/backend first
+  await syncUsersWithBackend();
+  
+  const matchedUser = users.find(u => 
+    String(u.username).trim().toLowerCase() === userVal.toLowerCase() && 
+    String(u.pass).trim() === String(passVal)
+  );
   if (matchedUser) {
     const sessionObj = {
       username: matchedUser.username,
@@ -283,8 +267,6 @@ function switchMainScreen(screenId) {
   // Trigger UI renders specific to screen
   if (screenId === 'dashboard') {
     renderDashboard();
-  } else if (screenId === 'checkin') {
-    populateCheckInSlotsDropdown();
   } else if (screenId === 'monthly') {
     renderMonthlyTable();
   } else if (screenId === 'users') {
@@ -309,18 +291,6 @@ function renderDashboard() {
   const activeParked = logs.filter(l => l.status === 'parked');
   const occupiedNowCount = activeParked.length;
   
-  // Update slots map occupied properties (used in check-in calculations)
-  slots.forEach(slot => {
-    const activeLog = activeParked.find(l => l.slotId === slot.id);
-    if (activeLog) {
-      slot.occupied = true;
-      slot.vehicle = { plate: activeLog.plate, timeIn: activeLog.timeIn };
-    } else {
-      slot.occupied = false;
-      slot.vehicle = null;
-    }
-  });
-  
   // 2. Cars checked out on selected date
   const selectedDateLogs = logs.filter(l => {
     if (l.status !== 'checked_out') return false;
@@ -336,6 +306,24 @@ function renderDashboard() {
   document.getElementById('statCheckedOutToday').textContent = checkedOutCount;
   document.getElementById('statRevenueAmount').textContent = `฿${revenueTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
 
+  // Update card active highlights
+  const cards = {
+    parked: document.getElementById('cardOccupied'),
+    checked_out: document.getElementById('cardCheckedOut'),
+    revenue: document.getElementById('cardRevenue')
+  };
+  
+  Object.keys(cards).forEach(key => {
+    const cardEl = cards[key];
+    if (cardEl) {
+      if (dashboardFilter === key) {
+        cardEl.classList.add('active-card');
+      } else {
+        cardEl.classList.remove('active-card');
+      }
+    }
+  });
+
   // Render Date Logs table
   renderDailyLogsTable();
 }
@@ -345,14 +333,29 @@ function renderDailyLogsTable() {
   tbody.innerHTML = '';
 
   // Filter logs for selected date (matching check-in OR check-out date)
-  const filtered = logs.filter(l => {
+  let filtered = logs.filter(l => {
     const timeInDate = l.timeIn.split('T')[0];
     const timeOutDate = l.timeOut ? l.timeOut.split('T')[0] : null;
     return timeInDate === selectedDashDate || timeOutDate === selectedDashDate;
   });
 
+  // Apply card filter conditions
+  if (dashboardFilter === 'parked') {
+    filtered = filtered.filter(l => l.status === 'parked');
+  } else if (dashboardFilter === 'checked_out') {
+    filtered = filtered.filter(l => l.status === 'checked_out');
+  } else if (dashboardFilter === 'revenue') {
+    filtered = filtered.filter(l => l.status === 'checked_out' && l.amount > 0);
+  }
+
+  // Update Show All Logs button visibility
+  const btnShowAll = document.getElementById('btnShowAllLogs');
+  if (btnShowAll) {
+    btnShowAll.style.display = dashboardFilter !== 'all' ? 'inline-flex' : 'none';
+  }
+
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-state">ไม่มีกิจกรรมประวัติรถจอดในวันที่ ${selectedDashDate}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">ไม่มีประวัติรถจอดตามเงื่อนไขที่เลือกในวันที่ ${selectedDashDate}</td></tr>`;
     return;
   }
 
@@ -390,7 +393,6 @@ function renderDailyLogsTable() {
     const usersMeta = `In: ${userIn} / Out: ${userOut}`;
 
     tr.innerHTML = `
-      <td class="td-slot">${log.slotId}</td>
       <td class="td-plate">${log.plate}</td>
       <td>${statusBadge}</td>
       <td>${timeInStr}</td>
@@ -398,12 +400,96 @@ function renderDailyLogsTable() {
       <td>${elapsedStr}</td>
       <td style="font-weight: 700; color: var(--primary)">${log.timeOut ? '฿' + log.amount.toFixed(2) : '-'}</td>
       <td style="font-size: 11.5px; color: var(--text-muted);">${usersMeta}</td>
-      <td style="text-align: center;">
-        <button class="btn-action-checkout" onclick="deleteParkingLog(${log.id})">ลบรายการ</button>
+      <td style="text-align: center; white-space: nowrap;">
+        <button class="btn-action-edit" onclick="openEditParkingLogModal(${log.id})">แก้ไข</button>
+        <button class="btn-action-checkout" onclick="deleteParkingLog(${log.id})">ลบ</button>
       </td>
     `;
     tbody.appendChild(tr);
   });
+}
+
+function filterDashboard(filterType) {
+  dashboardFilter = filterType;
+  renderDashboard();
+}
+
+// Edit Parking Log Modal Handlers
+function openEditParkingLogModal(logId) {
+  const log = logs.find(l => l.id === logId);
+  if (!log) return;
+
+  document.getElementById('editLogId').value = log.id;
+  document.getElementById('editLogPlate').value = log.plate;
+  document.getElementById('editLogTimeIn').value = isoToLocalDateString(log.timeIn);
+  document.getElementById('editLogTimeOut').value = log.timeOut ? isoToLocalDateString(log.timeOut) : '';
+
+  document.getElementById('editLogModal').style.display = 'flex';
+}
+
+function closeEditParkingLogModal() {
+  document.getElementById('editLogModal').style.display = 'none';
+}
+
+function saveEditedParkingLog() {
+  const logId = parseInt(document.getElementById('editLogId').value);
+  const plate = document.getElementById('editLogPlate').value.trim();
+  const timeInVal = document.getElementById('editLogTimeIn').value;
+  const timeOutVal = document.getElementById('editLogTimeOut').value;
+
+  if (!plate || !timeInVal) {
+    alert("กรุณากรอกทะเบียนรถและวันเวลาเข้า!");
+    return;
+  }
+
+  const idx = logs.findIndex(l => l.id === logId);
+  if (idx === -1) return;
+
+  const log = logs[idx];
+  log.plate = plate;
+  log.timeIn = new Date(timeInVal).toISOString();
+
+  if (timeOutVal) {
+    log.status = 'checked_out';
+    log.timeOut = new Date(timeOutVal).toISOString();
+
+    // Recalculate amount if not a monthly pass member
+    const isMonthly = monthlyVehicles.some(mv => mv.plate.toLowerCase() === plate.toLowerCase());
+    if (isMonthly) {
+      log.amount = 0;
+      log.coupons = 0;
+    } else {
+      const diffMs = new Date(log.timeOut) - new Date(log.timeIn);
+      const diffMins = Math.max(0, Math.floor(diffMs / (60 * 1000)));
+      const totalRoundedHours = Math.ceil(diffMins / 60);
+      const payableHours = Math.max(0, totalRoundedHours - FREE_HOURS);
+      const baseAmount = payableHours * HOURLY_RATE;
+      const coupons = log.coupons || 0;
+      log.amount = Math.max(0, baseAmount - (coupons * 20));
+    }
+  } else {
+    log.status = 'parked';
+    log.timeOut = null;
+    log.amount = 0;
+    log.coupons = 0;
+  }
+
+  log.updatedBy = session.username;
+  log.updatedAt = new Date().toISOString();
+
+  // Save to DB
+  localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+
+  closeEditParkingLogModal();
+  renderDashboard();
+  alert("แก้ไขข้อมูลรายการจอดรถเรียบร้อย!");
+}
+
+function isoToLocalDateString(isoString) {
+  if (!isoString) return '';
+  const date = new Date(isoString);
+  const tzOffset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - tzOffset).toISOString().slice(0, 16);
 }
 
 // Delete parking record log (to correct typos)
@@ -411,7 +497,7 @@ function deleteParkingLog(logId) {
   const log = logs.find(l => l.id === logId);
   if (!log) return;
 
-  if (confirm(`คุณแน่ใจว่าต้องการลบรายการจอดรถของทะเบียน "${log.plate}" หรือไม่?\n(ข้อมูลช่องจอด ${log.slotId} จะถูกคืนสถานะให้ว่างลง)`)) {
+  if (confirm(`คุณแน่ใจว่าต้องการลบรายการจอดรถของทะเบียน "${log.plate}" หรือไม่?`)) {
     logs = logs.filter(l => l.id !== logId);
     localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
     
@@ -425,8 +511,8 @@ function deleteParkingLog(logId) {
   }
 }
 
-// Export Daily Logs to CSV
-function exportDailyLogsToCSV() {
+// Export Daily Logs to Excel
+function exportDailyLogsToExcel() {
   const filtered = logs.filter(l => {
     const timeInDate = l.timeIn.split('T')[0];
     const timeOutDate = l.timeOut ? l.timeOut.split('T')[0] : null;
@@ -438,11 +524,8 @@ function exportDailyLogsToCSV() {
     return;
   }
 
-  // Build CSV body (using UTF-8 BOM to prevent MS Excel Thai encoding issue)
-  let csvContent = "\uFEFF"; // UTF-8 BOM
-  csvContent += "ช่องจอด,ทะเบียนรถ,สถานะสมาชิก,วันเวลาเข้า,วันเวลาออก,ระยะเวลาจอด (ชั่วโมง),ค่าบริการ (บาท),ผู้เช็คอิน,ผู้เช็คเอาท์\n";
-
-  filtered.forEach(log => {
+  // Map to format suitable for Excel
+  const excelData = filtered.map(log => {
     const timeIn = new Date(log.timeIn).toLocaleString('th-TH');
     const timeOut = log.timeOut ? new Date(log.timeOut).toLocaleString('th-TH') : "ยังไม่เช็คเอาท์";
     
@@ -452,72 +535,45 @@ function exportDailyLogsToCSV() {
       const elapsedMinutes = Math.floor(diffMs / (60 * 1000));
       const hours = Math.floor(elapsedMinutes / 60);
       const mins = elapsedMinutes % 60;
-      elapsedStr = `${hours}:${String(mins).padStart(2, '0')}`;
+      elapsedStr = `${hours}:${String(mins).padStart(2, '0')} ชั่วโมง`;
     }
 
     const isMonthly = monthlyVehicles.some(mv => mv.plate === log.plate);
     const memberType = isMonthly ? "รถรายเดือน" : "รถทั่วไป";
-    const amountStr = log.timeOut ? log.amount.toString() : "-";
+    const amountVal = log.timeOut ? log.amount : 0;
     const userIn = log.createdBy || 'System';
     const userOut = log.updatedBy || '-';
 
-    // Escape license plates just in case
-    const safePlate = `"${log.plate.replace(/"/g, '""')}"`;
-
-    csvContent += `${log.slotId},${safePlate},${memberType},${timeIn},${timeOut},${elapsedStr},${amountStr},${userIn},${userOut}\n`;
+    return {
+      "ทะเบียนรถ": log.plate,
+      "สถานะสมาชิก": memberType,
+      "วันเวลาเข้า": timeIn,
+      "วันเวลาออก": timeOut,
+      "ระยะเวลาจอด (ชั่วโมง)": elapsedStr,
+      "ค่าบริการ (บาท)": amountVal,
+      "ผู้เช็คอิน": userIn,
+      "ผู้เช็คเอาท์": userOut
+    };
   });
 
-  // Create file download link
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.setAttribute("href", url);
-  link.setAttribute("download", `parking_report_${selectedDashDate}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  // Create Excel workbook and sheet
+  const worksheet = XLSX.utils.json_to_sheet(excelData);
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Parking Logs");
+
+  // Generate file and trigger download
+  XLSX.writeFile(workbook, `parking_report_${selectedDashDate}.xlsx`);
 }
 
 // ==========================================
 // 📥 SCREEN 2: CHECK-IN
 // ==========================================
-function populateCheckInSlotsDropdown() {
-  const dropdown = document.getElementById('chkInSlot');
-  const currentVal = dropdown.value;
-  dropdown.innerHTML = '';
-
-  // Get active occupied slots from logs
-  const activeParked = logs.filter(l => l.status === 'parked');
-  
-  // Find free slots
-  const freeSlots = slots.filter(s => !activeParked.some(p => p.slotId === s.id));
-  
-  if (freeSlots.length === 0) {
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = '-- ที่จอดเต็มทุกช่อง --';
-    dropdown.appendChild(opt);
-  } else {
-    freeSlots.forEach(slot => {
-      const opt = document.createElement('option');
-      opt.value = slot.id;
-      opt.textContent = `${slot.id} ${slot.isVip ? '(★ VIP)' : ''}`;
-      dropdown.appendChild(opt);
-    });
-
-    if (freeSlots.some(s => s.id === currentVal)) {
-      dropdown.value = currentVal;
-    }
-  }
-}
-
 function submitCheckIn() {
   const plate = document.getElementById('chkInPlate').value.trim();
-  const slotId = document.getElementById('chkInSlot').value;
   const customTime = document.getElementById('chkInTime').value;
 
-  if (!plate || !slotId || !customTime) {
-    alert("กรุณากรอกข้อมูลทะเบียนรถและเลือกช่องจอดให้ครบถ้วน!");
+  if (!plate || !customTime) {
+    alert("กรุณากรอกข้อมูลทะเบียนรถให้ครบถ้วน!");
     return;
   }
 
@@ -526,7 +582,6 @@ function submitCheckIn() {
   const newCheckIn = {
     id: newId,
     plate,
-    slotId,
     timeIn: new Date(customTime).toISOString(),
     timeOut: null,
     createdBy: session.username,
@@ -548,7 +603,7 @@ function submitCheckIn() {
   resetCheckInTimeField();
   
   // Notify and Redirect to default main screen based on role
-  alert(`เช็คอินนำรถเข้าจอดสำเร็จ! ทะเบียน: ${plate} ในช่องจอด ${slotId}`);
+  alert(`เช็คอินนำรถเข้าจอดสำเร็จ! ทะเบียน: ${plate}`);
   if (session.role === 'admin') {
     switchMainScreen('dashboard');
   } else {
@@ -591,7 +646,7 @@ function handlePlateSearchInput() {
       const tagText = isMonthly ? 'รายเดือน' : 'รถทั่วไป';
       
       item.innerHTML = `
-        <span><strong>${log.plate}</strong> (ช่องจอด: ${log.slotId})</span>
+        <span><strong>${log.plate}</strong></span>
         <span class="autocomplete-meta">${tagText}</span>
       `;
       
@@ -702,7 +757,6 @@ function selectAutocompleteVehicle(plate) {
 
   // Populate general UI fields
   document.getElementById('chkOutPlateDisplay').textContent = matchedLog.plate;
-  document.getElementById('chkOutSlotDisplay').textContent = matchedLog.slotId;
   document.getElementById('chkOutTimeInDisplay').textContent = timeIn.toLocaleString('th-TH');
   document.getElementById('chkOutTimeOutDisplay').textContent = timeOut.toLocaleString('th-TH');
   
@@ -771,13 +825,12 @@ function submitCheckOut() {
   localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
 
   const successPlate = activeSelectedLog.plate;
-  const successSlot = activeSelectedLog.slotId;
   
   // Clear bill panel
   cancelCheckoutBill();
   
   // Alert and render
-  alert(`เช็คเอาท์ออกอาคารสำเร็จ! ทะเบียน: ${successPlate} ปล่อยช่องจอด ${successSlot} เรียบร้อยแล้ว (ยอดคิดเงิน: ฿${finalAmount.toFixed(2)})`);
+  alert(`เช็คเอาท์ออกอาคารสำเร็จ! ทะเบียน: ${successPlate} เรียบร้อยแล้ว (ยอดคิดเงิน: ฿${finalAmount.toFixed(2)})`);
   
   // Switch to default start screen
   if (session.role === 'admin') {
@@ -942,43 +995,81 @@ function renderUsersTable() {
   });
 }
 
-function saveUserAccount() {
+async function saveUserAccount() {
   const id = document.getElementById('userId').value;
   const username = document.getElementById('usrUsername').value.trim();
   const role = document.getElementById('usrRole').value;
-  const pass = document.getElementById('usrPassword').value;
+  const pass = document.getElementById('usrPassword').value.trim(); // Trim password to prevent whitespace-related login issues
 
   if (!username || !role || !pass) {
     alert("กรุณากรอกข้อมูลที่สำคัญให้ครบถ้วน!");
     return;
   }
 
-  if (id) {
-    // Edit User
-    const idx = users.findIndex(u => u.id === parseInt(id));
-    if (idx !== -1) {
-      users[idx] = { id: parseInt(id), username, role, pass };
-    }
-  } else {
-    // Add User
-    // Check duplicate
-    if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
-      alert("ชื่อผู้ใช้งานนี้มีอยู่ในระบบแล้ว!");
-      return;
-    }
-    const newId = users.length > 0 ? Math.max(...users.map(u => u.id)) + 1 : 1;
-    users.push({ id: newId, username, role, pass });
+  // Find currently logged-in user ID before editing/saving
+  let loggedInUserId = null;
+  if (session && session.username) {
+    const currUser = users.find(u => u.username.toLowerCase() === session.username.toLowerCase());
+    if (currUser) loggedInUserId = currUser.id;
   }
 
-  // Save to DB
-  localStorage.setItem('trrp_db_users', JSON.stringify(users));
+  // Try to save to central backend first
+  let savedOnBackend = false;
+  try {
+    const payload = {
+      id: id ? Number(id) : undefined,
+      username,
+      role,
+      pin: pass,
+      adminUsername: session ? session.username : 'System'
+    };
+    const response = await fetch('/api/users/save', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (response.ok) {
+      const resData = await response.json();
+      if (resData && resData.success) {
+        savedOnBackend = true;
+        // Fetch fresh users data to sync
+        await syncUsersWithBackend();
+      } else if (resData && resData.error) {
+        alert("ข้อผิดพลาดจากเซิร์ฟเวอร์: " + resData.error);
+        return;
+      }
+    }
+  } catch (error) {
+    console.warn("Could not save user to central backend, falling back to local storage:", error);
+  }
+
+  if (!savedOnBackend) {
+    if (id) {
+      // Edit User
+      const idx = users.findIndex(u => u.id === parseInt(id));
+      if (idx !== -1) {
+        users[idx] = { id: parseInt(id), username, role, pass };
+      }
+    } else {
+      // Add User
+      // Check duplicate
+      if (users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+        alert("ชื่อผู้ใช้งานนี้มีอยู่ในระบบแล้ว!");
+        return;
+      }
+      const newId = users.length > 0 ? Math.max(...users.map(u => u.id)) + 1 : 1;
+      users.push({ id: newId, username, role, pass });
+    }
+    // Save to DB
+    localStorage.setItem('trrp_db_users', JSON.stringify(users));
+  }
   
   // Refresh and reset
   renderUsersTable();
   resetUserForm();
   
   // Refresh session info in header if self edited
-  if (id && parseInt(id) === users.find(u => u.username.toLowerCase() === session.username.toLowerCase()).id) {
+  if (id && parseInt(id) === loggedInUserId) {
     const sessionObj = { username, role };
     localStorage.setItem('trrp_session', JSON.stringify(sessionObj));
     checkSession();
@@ -1000,11 +1091,74 @@ function editUserAccount(id) {
   document.getElementById('btnCancelUsrEdit').style.display = 'inline-flex';
 }
 
-function deleteUserAccount(id) {
+async function deleteUserAccount(id) {
   if (confirm("คุณแน่ใจว่าต้องการลบบัญชีผู้ใช้งานระบบรายนี้ใช่หรือไม่?")) {
-    users = users.filter(u => u.id !== id);
-    localStorage.setItem('trrp_db_users', JSON.stringify(users));
+    let deletedOnBackend = false;
+    try {
+      const payload = {
+        id: Number(id),
+        adminUsername: session ? session.username : 'System'
+      };
+      const response = await fetch('/api/users/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (response.ok) {
+        const resData = await response.json();
+        if (resData && resData.success) {
+          deletedOnBackend = true;
+          await syncUsersWithBackend();
+        } else if (resData && resData.error) {
+          alert("ข้อผิดพลาดจากเซิร์ฟเวอร์: " + resData.error);
+          return;
+        }
+      }
+    } catch (error) {
+      console.warn("Could not delete user from central backend, falling back to local storage:", error);
+    }
+
+    if (!deletedOnBackend) {
+      users = users.filter(u => u.id !== id);
+      localStorage.setItem('trrp_db_users', JSON.stringify(users));
+    }
     renderUsersTable();
+  }
+}
+
+function loadUsersFromLocalStorage() {
+  const storedUsers = localStorage.getItem('trrp_db_users');
+  if (storedUsers) {
+    users = JSON.parse(storedUsers);
+  } else {
+    users = [
+      { id: 1, username: 'admin', role: 'admin', pass: '1234' },
+      { id: 2, username: 'user1', role: 'user', pass: '1234' }
+    ];
+    localStorage.setItem('trrp_db_users', JSON.stringify(users));
+  }
+}
+
+async function syncUsersWithBackend() {
+  try {
+    const response = await fetch('/api/data');
+    if (response.ok) {
+      const data = await response.json();
+      if (data && data.users) {
+        users = data.users.map(u => ({
+          id: u.id,
+          username: u.username,
+          role: u.role,
+          pass: u.pin || u.pass || '1234'
+        }));
+        localStorage.setItem('trrp_db_users', JSON.stringify(users));
+        if (activeScreen === 'users') {
+          renderUsersTable();
+        }
+      }
+    }
+  } catch (error) {
+    console.warn("Could not sync users with backend, using offline cache:", error);
   }
 }
 
