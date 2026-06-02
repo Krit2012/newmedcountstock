@@ -97,120 +97,17 @@
       </div>
     </header>
 
-    <!-- Navigation Tabs -->
+    <!-- Navigation Tabs (Reordered according to user request) -->
     <nav class="app-navigation-tabs">
-      <button id="navTabDashboard" class="nav-tab active" onclick="switchMainScreen('dashboard')">📊 แผงสรุปและตรวจวัด (Dashboard)</button>
-      <button id="navTabCheckIn" class="nav-tab" onclick="switchMainScreen('checkin')">📥 บันทึกรถเข้าอาคาร (Check-In)</button>
+      <button id="navTabCheckIn" class="nav-tab active" onclick="switchMainScreen('checkin')">📥 บันทึกรถเข้าอาคาร (Check-In)</button>
       <button id="navTabCheckOut" class="nav-tab" onclick="switchMainScreen('checkout')">📤 บันทึกรถออกอาคาร (Check-Out)</button>
+      <button id="navTabDashboard" class="nav-tab" onclick="switchMainScreen('dashboard')">📊 แผงสรุปและตรวจวัด (Dashboard)</button>
       <button id="navTabMonthly" class="nav-tab" onclick="switchMainScreen('monthly')">💳 บันทึกรถรายเดือน (Monthly)</button>
       <button id="navTabUsers" class="nav-tab" onclick="switchMainScreen('users')" style="display: none;">👥 จัดการผู้ใช้ระบบ (Users)</button>
     </nav>
 
-    <!-- SCREEN 1: DASHBOARD & REALTIME MAP -->
-    <section id="scrDashboard" class="screen-panel active-screen slide-up">
-      <!-- Date filter and KPIs -->
-      <div class="dashboard-controls-row">
-        <div class="date-selector-box">
-          <label for="dashDateSelector">🔍 เลือกวันที่ดูข้อมูลย้อนหลัง:</label>
-          <input type="date" id="dashDateSelector" class="input-field date-input" onchange="handleDashDateChange()">
-        </div>
-        <div class="time-ticker-box">
-          <span id="tickerText">ข้อมูลวันนี้: -- / -- / ---- --:--:--</span>
-        </div>
-      </div>
-
-      <div class="dashboard-stats">
-        <div class="stat-card occupied">
-          <div class="stat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4.5a3 3 0 1 1 0 6H9" />
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-title">จำนวนรถจอดในอาคารตอนนี้</span>
-            <span class="stat-value" id="statOccupiedNow">0</span>
-            <span class="stat-label">คัน (ไม่ระบุเวลาออก)</span>
-          </div>
-        </div>
-
-        <div class="stat-card available">
-          <div class="stat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M5 12h14M12 5l7 7-7 7" />
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-title">รถที่ออกไปแล้ววันนี้</span>
-            <span class="stat-value" id="statCheckedOutToday">0</span>
-            <span class="stat-label">คัน (เช็คเอาท์ในวันที่เลือก)</span>
-          </div>
-        </div>
-
-        <div class="stat-card revenue">
-          <div class="stat-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
-            </svg>
-          </div>
-          <div class="stat-info">
-            <span class="stat-title">รายได้สะสมของวัน</span>
-            <span class="stat-value" id="statRevenueAmount">฿0.00</span>
-            <span class="stat-label">เฉพาะรายการเช็คเอาท์ตามวันที่เลือก</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Realtime Map -->
-      <div class="workspace-panel">
-        <div class="panel-header">
-          <div class="panel-title-wrapper">
-            <span class="panel-emoji">🚘</span>
-            <div>
-              <h2 class="panel-title">แผนผังที่จอดรถ (Parking Occupancy Layout)</h2>
-              <p class="panel-desc">แสดงพิกัดที่จอดรถ 50 ช่องแบบจำลอง (สีเขียว = ว่าง, สีแดง = มีรถจอด) คลิกที่ช่องเพื่อทำรายการแบบรวดเร็ว</p>
-            </div>
-          </div>
-        </div>
-        
-        <div class="parking-slots-grid" id="parkingSlotsGrid">
-          <!-- Populated by app.js -->
-        </div>
-      </div>
-
-      <!-- Daily Logs Table -->
-      <div class="workspace-panel">
-        <div class="panel-header">
-          <h3 class="panel-title flex-title">
-            <span class="active-badge"></span>
-            บันทึกประวัติรถเข้า-ออกของวันที่เลือก (Parking Logs for Selected Date)
-          </h3>
-        </div>
-        <div class="table-wrapper">
-          <table class="data-table">
-            <thead>
-              <tr>
-                <th>ช่องจอด</th>
-                <th>ทะเบียนรถ</th>
-                <th>สถานะสมาชิก</th>
-                <th>วันเวลาเข้า</th>
-                <th>วันเวลาออก</th>
-                <th>ระยะเวลาจอด</th>
-                <th>ค่าบริการ</th>
-                <th>ผู้บันทึก (เข้า/ออก)</th>
-              </tr>
-            </thead>
-            <tbody id="dashLogsTableBody">
-              <tr>
-                <td colspan="8" class="empty-state">ไม่มีประวัติของวันที่เลือก</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- SCREEN 2: RECORD CHECK-IN -->
-    <section id="scrCheckIn" class="screen-panel slide-up">
+    <!-- SCREEN 1: RECORD CHECK-IN -->
+    <section id="scrCheckIn" class="screen-panel active-screen slide-up">
       <div class="form-container-centered">
         <div class="workspace-panel shadow-lg" style="max-width: 550px; margin: 0 auto;">
           <div class="panel-header">
@@ -247,7 +144,7 @@
       </div>
     </section>
 
-    <!-- SCREEN 3: RECORD CHECK-OUT -->
+    <!-- SCREEN 2: RECORD CHECK-OUT -->
     <section id="scrCheckOut" class="screen-panel slide-up">
       <div class="form-container-centered">
         <div class="workspace-panel shadow-lg" style="max-width: 650px; margin: 0 auto;">
@@ -367,6 +264,97 @@
             <p>กรุณาพิมพ์ป้ายทะเบียนรถที่ต้องการเช็คเอาท์ในช่องค้นหาด้านบน เพื่อตรวจสอบประวัติรถเข้า</p>
           </div>
 
+        </div>
+      </div>
+    </section>
+
+    <!-- SCREEN 3: DASHBOARD & REPORT -->
+    <section id="scrDashboard" class="screen-panel slide-up">
+      <!-- Date filter, Export button, and KPIs -->
+      <div class="dashboard-controls-row">
+        <div class="date-selector-box">
+          <label for="dashDateSelector">🔍 เลือกวันที่ดูข้อมูล:</label>
+          <input type="date" id="dashDateSelector" class="input-field date-input" onchange="handleDashDateChange()">
+          <button class="btn btn-primary" onclick="exportDailyLogsToCSV()" style="height: 38px; padding: 0 16px;">
+            📥 ส่งออกรายงาน (.csv)
+          </button>
+        </div>
+        <div class="time-ticker-box">
+          <span id="tickerText">ข้อมูลระบบ: -- / -- / ---- --:--:--</span>
+        </div>
+      </div>
+
+      <div class="dashboard-stats">
+        <div class="stat-card occupied">
+          <div class="stat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4.5a3 3 0 1 1 0 6H9" />
+            </svg>
+          </div>
+          <div class="stat-info">
+            <span class="stat-title">จำนวนรถจอดในอาคารตอนนี้</span>
+            <span class="stat-value" id="statOccupiedNow">0</span>
+            <span class="stat-label">คัน (ไม่ระบุเวลาออก)</span>
+          </div>
+        </div>
+
+        <div class="stat-card available">
+          <div class="stat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M5 12h14M12 5l7 7-7 7" />
+            </svg>
+          </div>
+          <div class="stat-info">
+            <span class="stat-title">รถที่ออกไปแล้ว</span>
+            <span class="stat-value" id="statCheckedOutToday">0</span>
+            <span class="stat-label">คัน (เช็คเอาท์ในวันที่เลือก)</span>
+          </div>
+        </div>
+
+        <div class="stat-card revenue">
+          <div class="stat-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
+            </svg>
+          </div>
+          <div class="stat-info">
+            <span class="stat-title">รายได้สะสม</span>
+            <span class="stat-value" id="statRevenueAmount">฿0.00</span>
+            <span class="stat-label">เฉพาะรายการเช็คเอาท์ตามวันที่เลือก</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Daily Logs Table -->
+      <div class="workspace-panel">
+        <div class="panel-header">
+          <h3 class="panel-title flex-title">
+            <span class="active-badge"></span>
+            บันทึกประวัติรถเข้า-ออกของวันที่เลือก (Parking Logs for Selected Date)
+          </h3>
+          <span style="font-size:12px; color:var(--text-muted);">* สามารถกดลบแถวรายการด้านล่างได้หากบันทึกทะเบียนรถผิด</span>
+        </div>
+        <div class="table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>ช่องจอด</th>
+                <th>ทะเบียนรถ</th>
+                <th>สถานะสมาชิก</th>
+                <th>วันเวลาเข้า</th>
+                <th>วันเวลาออก</th>
+                <th>ระยะเวลาจอด</th>
+                <th>ค่าบริการ</th>
+                <th>ผู้บันทึก (เข้า/ออก)</th>
+                <th style="text-align: center;">จัดการ</th>
+              </tr>
+            </thead>
+            <tbody id="dashLogsTableBody">
+              <tr>
+                <td colspan="9" class="empty-state">ไม่มีประวัติของวันที่เลือก</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>

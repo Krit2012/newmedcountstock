@@ -4,6 +4,7 @@ let logs = [];
 let monthlyVehicles = [];
 let users = [];
 let session = null;
+let activeScreen = 'checkin'; // Defaults to checkin (first menu option)
 
 // Selected date for dashboard filter (defaults to today)
 let selectedDashDate = new Date().toISOString().split('T')[0];
@@ -11,6 +12,24 @@ let selectedDashDate = new Date().toISOString().split('T')[0];
 // Rate Configuration
 const HOURLY_RATE = 20; // 20 THB/hr
 const FREE_HOURS = 1;   // 1 Hour Free
+
+// Screen ID casing mapping to resolve case-sensitivity bug
+const screenMap = {
+  checkin: 'scrCheckIn',
+  checkout: 'scrCheckOut',
+  dashboard: 'scrDashboard',
+  monthly: 'scrMonthly',
+  users: 'scrUsers'
+};
+
+// Tab button ID mapping
+const tabButtonMap = {
+  checkin: 'navTabCheckIn',
+  checkout: 'navTabCheckOut',
+  dashboard: 'navTabDashboard',
+  monthly: 'navTabMonthly',
+  users: 'navTabUsers'
+};
 
 // Initialisation
 window.addEventListener('DOMContentLoaded', () => {
@@ -33,7 +52,7 @@ function initClock() {
     const now = new Date();
     const dateStr = now.toLocaleDateString('th-TH', { day: '2-digit', month: '2-digit', year: 'numeric' });
     const timeStr = now.toLocaleTimeString('th-TH', { hour12: false });
-    ticker.textContent = `ข้อมูลระบบ ณ วันที่: ${dateStr} เวลา: ${timeStr}`;
+    ticker.textContent = `ข้อมูลระบบ: ${dateStr} เวลา: ${timeStr}`;
   }
   tick();
   setInterval(tick, 1000);
@@ -84,7 +103,6 @@ function loadData() {
   }
 
   // 3. Slots (50 Parking Slots: A01-A25, B01-B25)
-  // Slots are always mapped dynamically from active logs where status === 'parked'
   slots = [];
   // Zone A (General slots)
   for (let i = 1; i <= 25; i++) {
@@ -161,20 +179,31 @@ function checkSession() {
     roleBadge.textContent = session.role === 'admin' ? 'แอดมิน' : 'ผู้ใช้งาน';
     roleBadge.className = `role-badge ${session.role}`;
     
-    // Toggle Admin menus
+    // Role Restrictions: Toggle visibility of Admin/Dashboard/Monthly pages
+    const navTabDashboard = document.getElementById('navTabDashboard');
+    const navTabMonthly = document.getElementById('navTabMonthly');
     const navTabUsers = document.getElementById('navTabUsers');
+    
     if (session.role === 'admin') {
+      navTabDashboard.style.display = 'block';
+      navTabMonthly.style.display = 'block';
       navTabUsers.style.display = 'block';
+      
+      // Admin starts at Dashboard
+      switchMainScreen('dashboard');
     } else {
+      // General User (Staff) can ONLY access Check-in and Check-out
+      navTabDashboard.style.display = 'none';
+      navTabMonthly.style.display = 'none';
       navTabUsers.style.display = 'none';
+      
+      // User starts at Check-in
+      switchMainScreen('checkin');
     }
     
     // Show Main app
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('appScreen').style.display = 'flex';
-    
-    // Initialize Dashboard Screen view
-    switchMainScreen('dashboard');
   } else {
     session = null;
     document.getElementById('loginScreen').style.display = 'flex';
@@ -226,33 +255,30 @@ function resetCheckInTimeField() {
 
 // Screen Switcher
 function switchMainScreen(screenId) {
-  // Hide all screens
-  const screens = ['scrDashboard', 'scrCheckIn', 'scrCheckOut', 'scrMonthly', 'scrUsers'];
-  screens.forEach(s => {
-    const el = document.getElementById(s);
+  activeScreen = screenId;
+
+  // Toggle active-screen class on panels
+  Object.keys(screenMap).forEach(key => {
+    const panelId = screenMap[key];
+    const el = document.getElementById(panelId);
     if (el) el.classList.remove('active-screen');
   });
 
-  // Toggle active tab buttons styling
-  const tabIds = {
-    dashboard: 'navTabDashboard',
-    checkin: 'navTabCheckIn',
-    checkout: 'navTabCheckOut',
-    monthly: 'navTabMonthly',
-    users: 'navTabUsers'
-  };
-  
-  Object.values(tabIds).forEach(tab => {
-    const el = document.getElementById(tab);
+  // Toggle active class on tab buttons
+  Object.keys(tabButtonMap).forEach(key => {
+    const btnId = tabButtonMap[key];
+    const el = document.getElementById(btnId);
     if (el) el.classList.remove('active');
   });
   
   // Activate selected screen & tab button
-  const activeScreenEl = document.getElementById(`scr${screenId.charAt(0).toUpperCase() + screenId.slice(1)}`);
-  if (activeScreenEl) activeScreenEl.classList.add('active-screen');
+  const activePanelId = screenMap[screenId];
+  const activePanel = document.getElementById(activePanelId);
+  if (activePanel) activePanel.classList.add('active-screen');
   
-  const activeTabEl = document.getElementById(tabIds[screenId]);
-  if (activeTabEl) activeTabEl.classList.add('active');
+  const activeBtnId = tabButtonMap[screenId];
+  const activeBtn = document.getElementById(activeBtnId);
+  if (activeBtn) activeBtn.classList.add('active');
 
   // Trigger UI renders specific to screen
   if (screenId === 'dashboard') {
@@ -267,7 +293,7 @@ function switchMainScreen(screenId) {
 }
 
 // ==========================================
-// 📊 SCREEN 1: DASHBOARD
+// 📊 SCREEN 3: DASHBOARD
 // ==========================================
 function handleDashDateChange() {
   selectedDashDate = document.getElementById('dashDateSelector').value;
@@ -278,29 +304,24 @@ function renderDashboard() {
   // Synchronize date picker input value
   document.getElementById('dashDateSelector').value = selectedDashDate;
 
-  // 1. Calculate occupancy status
-  // Parking map slots are derived dynamically from log status === 'parked'
+  // Calculate stats
+  // 1. Cars currently parked (status === 'parked', always live)
   const activeParked = logs.filter(l => l.status === 'parked');
+  const occupiedNowCount = activeParked.length;
   
-  // Set slots occupied flag based on active parked logs
+  // Update slots map occupied properties (used in check-in calculations)
   slots.forEach(slot => {
     const activeLog = activeParked.find(l => l.slotId === slot.id);
     if (activeLog) {
       slot.occupied = true;
-      slot.vehicle = {
-        plate: activeLog.plate,
-        timeIn: activeLog.timeIn
-      };
+      slot.vehicle = { plate: activeLog.plate, timeIn: activeLog.timeIn };
     } else {
       slot.occupied = false;
       slot.vehicle = null;
     }
   });
-
-  // Calculate stats
-  const occupiedNowCount = activeParked.length;
   
-  // Calculate checked out count on selected date
+  // 2. Cars checked out on selected date
   const selectedDateLogs = logs.filter(l => {
     if (l.status !== 'checked_out') return false;
     const timeOutDate = l.timeOut.split('T')[0];
@@ -315,56 +336,8 @@ function renderDashboard() {
   document.getElementById('statCheckedOutToday').textContent = checkedOutCount;
   document.getElementById('statRevenueAmount').textContent = `฿${revenueTotal.toLocaleString('th-TH', { minimumFractionDigits: 2 })}`;
 
-  // Render Interactive Space Map Grid
-  renderParkingMapGrid();
-
   // Render Date Logs table
   renderDailyLogsTable();
-}
-
-function renderParkingMapGrid() {
-  const grid = document.getElementById('parkingSlotsGrid');
-  if (!grid) return;
-  grid.innerHTML = '';
-
-  slots.forEach(slot => {
-    const slotCard = document.createElement('div');
-    slotCard.className = `parking-slot ${slot.occupied ? 'slot-taken' : 'slot-free'} ${slot.isVip ? 'slot-vip' : ''}`;
-    
-    let statusText = 'ว่าง';
-    let vehicleTag = '';
-    
-    if (slot.occupied && slot.vehicle) {
-      // Look up member status to style it nicely
-      const isMonthly = monthlyVehicles.some(mv => mv.plate === slot.vehicle.plate);
-      statusText = isMonthly ? 'รายเดือน' : 'ทั่วไป';
-      vehicleTag = `<div class="slot-car-plate">${slot.vehicle.plate}</div>`;
-    }
-
-    slotCard.innerHTML = `
-      <span class="slot-id">${slot.id}</span>
-      <span class="slot-status-text" style="color: ${slot.occupied ? 'var(--danger)' : 'var(--success)'}">${statusText}</span>
-      ${vehicleTag}
-    `;
-
-    // Interactive clicking behavior
-    slotCard.addEventListener('click', () => {
-      if (slot.occupied) {
-        // Quick checkout
-        switchMainScreen('checkout');
-        document.getElementById('chkOutSearchPlate').value = slot.vehicle.plate;
-        handlePlateSearchInput();
-        selectAutocompleteVehicle(slot.vehicle.plate);
-      } else {
-        // Quick checkin
-        switchMainScreen('checkin');
-        document.getElementById('chkInSlot').value = slot.id;
-        document.getElementById('chkInPlate').focus();
-      }
-    });
-
-    grid.appendChild(slotCard);
-  });
 }
 
 function renderDailyLogsTable() {
@@ -379,7 +352,7 @@ function renderDailyLogsTable() {
   });
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-state">ไม่มีกิจกรรมประวัติรถจอดในวันที่ ${selectedDashDate}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-state">ไม่มีกิจกรรมประวัติรถจอดในวันที่ ${selectedDashDate}</td></tr>`;
     return;
   }
 
@@ -425,9 +398,84 @@ function renderDailyLogsTable() {
       <td>${elapsedStr}</td>
       <td style="font-weight: 700; color: var(--primary)">${log.timeOut ? '฿' + log.amount.toFixed(2) : '-'}</td>
       <td style="font-size: 11.5px; color: var(--text-muted);">${usersMeta}</td>
+      <td style="text-align: center;">
+        <button class="btn-action-checkout" onclick="deleteParkingLog(${log.id})">ลบรายการ</button>
+      </td>
     `;
     tbody.appendChild(tr);
   });
+}
+
+// Delete parking record log (to correct typos)
+function deleteParkingLog(logId) {
+  const log = logs.find(l => l.id === logId);
+  if (!log) return;
+
+  if (confirm(`คุณแน่ใจว่าต้องการลบรายการจอดรถของทะเบียน "${log.plate}" หรือไม่?\n(ข้อมูลช่องจอด ${log.slotId} จะถูกคืนสถานะให้ว่างลง)`)) {
+    logs = logs.filter(l => l.id !== logId);
+    localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+    
+    // If active checkout was loaded with this log, clear it
+    if (activeSelectedLog && activeSelectedLog.id === logId) {
+      cancelCheckoutBill();
+    }
+    
+    renderDashboard();
+    alert("ลบประวัติรายการจอดรถเรียบร้อย!");
+  }
+}
+
+// Export Daily Logs to CSV
+function exportDailyLogsToCSV() {
+  const filtered = logs.filter(l => {
+    const timeInDate = l.timeIn.split('T')[0];
+    const timeOutDate = l.timeOut ? l.timeOut.split('T')[0] : null;
+    return timeInDate === selectedDashDate || timeOutDate === selectedDashDate;
+  });
+
+  if (filtered.length === 0) {
+    alert(`ไม่มีข้อมูลรายการจอดรถในวันที่ ${selectedDashDate} ที่จะทำการส่งออกได้`);
+    return;
+  }
+
+  // Build CSV body (using UTF-8 BOM to prevent MS Excel Thai encoding issue)
+  let csvContent = "\uFEFF"; // UTF-8 BOM
+  csvContent += "ช่องจอด,ทะเบียนรถ,สถานะสมาชิก,วันเวลาเข้า,วันเวลาออก,ระยะเวลาจอด (ชั่วโมง),ค่าบริการ (บาท),ผู้เช็คอิน,ผู้เช็คเอาท์\n";
+
+  filtered.forEach(log => {
+    const timeIn = new Date(log.timeIn).toLocaleString('th-TH');
+    const timeOut = log.timeOut ? new Date(log.timeOut).toLocaleString('th-TH') : "ยังไม่เช็คเอาท์";
+    
+    let elapsedStr = '-';
+    if (log.timeOut) {
+      const diffMs = new Date(log.timeOut) - new Date(log.timeIn);
+      const elapsedMinutes = Math.floor(diffMs / (60 * 1000));
+      const hours = Math.floor(elapsedMinutes / 60);
+      const mins = elapsedMinutes % 60;
+      elapsedStr = `${hours}:${String(mins).padStart(2, '0')}`;
+    }
+
+    const isMonthly = monthlyVehicles.some(mv => mv.plate === log.plate);
+    const memberType = isMonthly ? "รถรายเดือน" : "รถทั่วไป";
+    const amountStr = log.timeOut ? log.amount.toString() : "-";
+    const userIn = log.createdBy || 'System';
+    const userOut = log.updatedBy || '-';
+
+    // Escape license plates just in case
+    const safePlate = `"${log.plate.replace(/"/g, '""')}"`;
+
+    csvContent += `${log.slotId},${safePlate},${memberType},${timeIn},${timeOut},${elapsedStr},${amountStr},${userIn},${userOut}\n`;
+  });
+
+  // Create file download link
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.setAttribute("href", url);
+  link.setAttribute("download", `parking_report_${selectedDashDate}.csv`);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 // ==========================================
@@ -499,9 +547,13 @@ function submitCheckIn() {
   document.getElementById('chkInPlate').value = '';
   resetCheckInTimeField();
   
-  // Notify and Redirect to dashboard
+  // Notify and Redirect to default main screen based on role
   alert(`เช็คอินนำรถเข้าจอดสำเร็จ! ทะเบียน: ${plate} ในช่องจอด ${slotId}`);
-  switchMainScreen('dashboard');
+  if (session.role === 'admin') {
+    switchMainScreen('dashboard');
+  } else {
+    switchMainScreen('checkin');
+  }
 }
 
 // ==========================================
@@ -555,15 +607,6 @@ function handlePlateSearchInput() {
   
   dropdown.style.display = 'block';
 }
-
-// Hide autocomplete on click outside
-document.addEventListener('click', (e) => {
-  const wrapper = document.querySelector('.checkout-search-wrapper');
-  if (wrapper && !wrapper.contains(e.target)) {
-    const dropdown = document.getElementById('autocompleteList');
-    if (dropdown) dropdown.style.display = 'none';
-  }
-});
 
 // Load vehicle properties and process billing layout options
 function selectAutocompleteVehicle(plate) {
@@ -639,7 +682,6 @@ function selectAutocompleteVehicle(plate) {
     // Calculate chargeable hours:
     // - Free first hour (60 minutes)
     // - Fraction of subsequently elapsed hours: e.g. 1 hour 1 minute -> 2 hours.
-    // - Math.ceil(totalMinutes / 60) gives the total rounded hours
     const totalRoundedHours = Math.ceil(diffMins / 60);
     const payableHours = Math.max(0, totalRoundedHours - FREE_HOURS);
     
@@ -686,10 +728,6 @@ function recalculateCoupons() {
 
   const finalAmount = Math.max(0, currentPayableBaseAmount - (coupons * 20));
   document.getElementById('chkOutTotalAmount').textContent = `฿${finalAmount.toFixed(2)}`;
-}
-
-function confirmCheckoutBill() {
-  calculateBill();
 }
 
 function cancelCheckoutBill() {
@@ -741,9 +779,13 @@ function submitCheckOut() {
   // Alert and render
   alert(`เช็คเอาท์ออกอาคารสำเร็จ! ทะเบียน: ${successPlate} ปล่อยช่องจอด ${successSlot} เรียบร้อยแล้ว (ยอดคิดเงิน: ฿${finalAmount.toFixed(2)})`);
   
-  // Switch to Dashboard to view logs
-  selectedDashDate = now.toISOString().split('T')[0];
-  switchMainScreen('dashboard');
+  // Switch to default start screen
+  if (session.role === 'admin') {
+    selectedDashDate = now.toISOString().split('T')[0];
+    switchMainScreen('dashboard');
+  } else {
+    switchMainScreen('checkin');
+  }
 }
 
 // ==========================================
