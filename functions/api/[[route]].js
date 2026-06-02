@@ -216,18 +216,46 @@ export async function onRequest(context) {
         return resJson({ error: "Invalid product list or missing username" }, 400);
       }
 
+      // Filter out empty rows
+      const validProducts = products.filter(p => {
+        const hasCode = p.productCode || p['Product Code'] || p['SKU'] || p['รหัสสินค้า'] || p['รหัส'];
+        const hasName = p.productName || p['Product Name'] || p['ชื่อสินค้า'] || p['รายการสินค้า'] || p['ชื่อ'];
+        return hasCode || hasName;
+      });
+
       // Clean products table
       await env.DB.prepare("DELETE FROM products").run();
 
+      // Helper functions for safe type conversion and column name fallback
+      const getNum = (obj, keys, defaultVal = 0) => {
+        for (const key of keys) {
+          if (obj[key] !== undefined && obj[key] !== null && String(obj[key]).trim() !== "") {
+            const val = Number(obj[key]);
+            if (!isNaN(val)) return val;
+          }
+        }
+        return defaultVal;
+      };
+
+      const getStr = (obj, keys, defaultVal = "") => {
+        for (const key of keys) {
+          if (obj[key] !== undefined && obj[key] !== null && String(obj[key]).trim() !== "") {
+            return String(obj[key]).trim();
+          }
+        }
+        return defaultVal;
+      };
+
       // Insert products in batch statements
-      const stmts = products.map((p, index) => {
-        const sysQty = Number(p.systemQty || p['System Qty'] || 0);
-        const avgPrice = Number(p.averagePrice || p['Average Price'] || 0);
-        const code = String(p.productCode || p['Product Code'] || p['SKU'] || `SKU-${1000 + index}`);
-        const name = String(p.productName || p['Product Name'] || 'Unknown Product');
-        const loc = String(p.location || p['Location'] || 'Zone-General');
-        const unitVal = String(p.unit || p['Unit'] || 'Pcs');
-        const totalVal = Number(p.totalAmount || p['Total Amount'] || p['ราคารวม'] || (sysQty * avgPrice));
+      const stmts = validProducts.map((p, index) => {
+        const sysQty = getNum(p, ['systemQty', 'System Qty', 'จำนวนระบบ', 'จำนวนตามระบบ', 'Qty', 'จำนวน'], 0);
+        const avgPrice = getNum(p, ['averagePrice', 'Average Price', 'ราคาเฉลี่ย', 'ราคา', 'Price'], 0);
+        const totalVal = getNum(p, ['totalAmount', 'Total Amount', 'ราคารวม', 'มูลค่ารวม', 'Amount'], sysQty * avgPrice);
+        
+        const code = getStr(p, ['productCode', 'Product Code', 'SKU', 'รหัสสินค้า', 'รหัส'], `SKU-${1000 + index}`);
+        const name = getStr(p, ['productName', 'Product Name', 'ชื่อสินค้า', 'รายการสินค้า', 'ชื่อ'], 'Unknown Product');
+        const loc = getStr(p, ['location', 'Location', 'สถานที่จัดเก็บ', 'สถานที่เก็บ', 'ชั้นวาง'], 'Zone-General');
+        const unitVal = getStr(p, ['unit', 'Unit', 'หน่วย', 'หน่วยนับ'], 'Pcs');
 
         return env.DB.prepare(
           `INSERT INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount) 
@@ -243,7 +271,7 @@ export async function onRequest(context) {
       await env.DB.prepare("UPDATE settings SET value = 'false' WHERE key = 'round1Locked'").run();
       await env.DB.prepare("UPDATE settings SET value = 'true' WHERE key = 'round2Locked'").run();
 
-      const logText = `นำเข้าสินค้าใหม่จำนวน ${products.length} รายการ จาก Excel`;
+      const logText = `นำเข้าสินค้าใหม่จำนวน ${validProducts.length} รายการ จาก Excel`;
       const logTime = new Date().toISOString();
       const logRes = await env.DB.prepare(
         "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
@@ -252,7 +280,7 @@ export async function onRequest(context) {
 
       await bumpSyncVersion(env);
 
-      return resJson({ success: true, count: products.length, log: returnLog });
+      return resJson({ success: true, count: validProducts.length, log: returnLog });
     }
 
     // ----------------------------------------------------
