@@ -2211,5 +2211,64 @@
       "action": "ล้างระบบและคืนค่าโรงงานข้อมูลตัวอย่าง",
       "timestamp": "2026-06-01T17:12:41.382Z"
     }
+  ],
+  "monthlyVehicles": [
+    {
+      "id": 1,
+      "plate": "1กก1111",
+      "owner": "คุณเกียรติภูมิ มั่นคง",
+      "company": "กลุ่มบริษัท แอดวานซ์",
+      "expMonth": "2026-06",
+      "isExecutive": true
+    },
+    {
+      "id": 2,
+      "plate": "2กก2222",
+      "owner": "คุณวิชัย เลิศลอย",
+      "company": "กลุ่มบริษัท บิลเดอร์",
+      "expMonth": "2026-04",
+      "isExecutive": false
+    }
+  ],
+  "parkingLogs": [
+    {
+      "id": 10001,
+      "plate": "1กก1111",
+      "timeIn": "2026-06-02T02:10:00.000Z",
+      "timeOut": null,
+      "createdBy": "admin",
+      "createdAt": "2026-06-02T11:12:24.559Z",
+      "updatedBy": null,
+      "updatedAt": null,
+      "status": "parked",
+      "amount": 0,
+      "coupons": 0
+    },
+    {
+      "id": 10002,
+      "plate": "2กก2222",
+      "timeIn": "2026-06-02T03:15:00.000Z",
+      "timeOut": null,
+      "createdBy": "admin",
+      "createdAt": "2026-06-02T11:12:24.559Z",
+      "updatedBy": null,
+      "updatedAt": null,
+      "status": "parked",
+      "amount": 0,
+      "coupons": 0
+    },
+    {
+      "id": 10003,
+      "plate": "3กก3333",
+      "timeIn": "2026-06-02T04:30:00.000Z",
+      "timeOut": null,
+      "createdBy": "admin",
+      "createdAt": "2026-06-02T11:12:24.559Z",
+      "updatedBy": null,
+      "updatedAt": null,
+      "status": "parked",
+      "amount": 0,
+      "coupons": 0
+    }
   ]
 }

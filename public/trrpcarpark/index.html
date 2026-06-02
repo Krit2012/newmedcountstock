@@ -101,7 +101,7 @@
     <nav class="app-navigation-tabs">
       <button id="navTabCheckIn" class="nav-tab active" onclick="switchMainScreen('checkin')">📥 บันทึกรถเข้าอาคาร (Check-In)</button>
       <button id="navTabCheckOut" class="nav-tab" onclick="switchMainScreen('checkout')">📤 บันทึกรถออกอาคาร (Check-Out)</button>
-      <button id="navTabDashboard" class="nav-tab" onclick="switchMainScreen('dashboard')">📊 แผงสรุปและตรวจวัด (Dashboard)</button>
+      <button id="navTabDashboard" class="nav-tab" onclick="switchMainScreen('dashboard')">📊 Dashboard</button>
       <button id="navTabMonthly" class="nav-tab" onclick="switchMainScreen('monthly')">💳 บันทึกรถรายเดือน (Monthly)</button>
       <button id="navTabUsers" class="nav-tab" onclick="switchMainScreen('users')" style="display: none;">👥 จัดการผู้ใช้ระบบ (Users)</button>
     </nav>
@@ -120,12 +120,7 @@
               <input type="text" id="chkInPlate" class="input-field input-large" placeholder="ตัวอย่าง: 1กก1111 กรุงเทพฯ" required>
             </div>
 
-            <div class="form-group">
-              <label for="chkInSlot">หมายเลขช่องจอดรถ (Slot Number)*</label>
-              <select id="chkInSlot" class="input-field" required>
-                <!-- Populated dynamically -->
-              </select>
-            </div>
+
 
             <div class="form-group">
               <label for="chkInTime">เวลาที่รถเข้าอาคาร (Check-in Date/Time)</label>
@@ -181,10 +176,7 @@
                 <span>ทะเบียนรถ:</span>
                 <strong id="chkOutPlateDisplay" class="value-highlight">1กก1111</strong>
               </div>
-              <div class="bill-row">
-                <span>หมายเลขช่องจอด:</span>
-                <strong id="chkOutSlotDisplay">A01</strong>
-              </div>
+
               <div class="bill-row">
                 <span>วันเวลาเข้า:</span>
                 <span id="chkOutTimeInDisplay">02/06/2026 09:10</span>
@@ -275,8 +267,11 @@
         <div class="date-selector-box">
           <label for="dashDateSelector">🔍 เลือกวันที่ดูข้อมูล:</label>
           <input type="date" id="dashDateSelector" class="input-field date-input" onchange="handleDashDateChange()">
-          <button class="btn btn-primary" onclick="exportDailyLogsToCSV()" style="height: 38px; padding: 0 16px;">
-            📥 ส่งออกรายงาน (.csv)
+          <button class="btn btn-outline-danger" id="btnShowAllLogs" onclick="filterDashboard('all')" style="height: 38px; padding: 0 16px; display: none;">
+            📋 แสดงข้อมูลทั้งหมด
+          </button>
+          <button class="btn btn-primary" onclick="exportDailyLogsToExcel()" style="height: 38px; padding: 0 16px;">
+            📥 ส่งออกรายงาน (Excel)
           </button>
         </div>
         <div class="time-ticker-box">
@@ -285,7 +280,7 @@
       </div>
 
       <div class="dashboard-stats">
-        <div class="stat-card occupied">
+        <div class="stat-card occupied" id="cardOccupied" onclick="filterDashboard('parked')" style="cursor: pointer;">
           <div class="stat-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 17V7h4.5a3 3 0 1 1 0 6H9" />
@@ -298,7 +293,7 @@
           </div>
         </div>
 
-        <div class="stat-card available">
+        <div class="stat-card available" id="cardCheckedOut" onclick="filterDashboard('checked_out')" style="cursor: pointer;">
           <div class="stat-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M5 12h14M12 5l7 7-7 7" />
@@ -311,7 +306,7 @@
           </div>
         </div>
 
-        <div class="stat-card revenue">
+        <div class="stat-card revenue" id="cardRevenue" onclick="filterDashboard('revenue')" style="cursor: pointer;">
           <div class="stat-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" />
@@ -338,7 +333,6 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th>ช่องจอด</th>
                 <th>ทะเบียนรถ</th>
                 <th>สถานะสมาชิก</th>
                 <th>วันเวลาเข้า</th>
@@ -351,7 +345,7 @@
             </thead>
             <tbody id="dashLogsTableBody">
               <tr>
-                <td colspan="9" class="empty-state">ไม่มีประวัติของวันที่เลือก</td>
+                <td colspan="8" class="empty-state">ไม่มีประวัติของวันที่เลือก</td>
               </tr>
             </tbody>
           </table>
@@ -502,6 +496,42 @@
 
   </div>
 
+  <!-- EDIT LOG MODAL -->
+  <div id="editLogModal" class="login-screen-overlay" style="display: none; z-index: 2000;">
+    <div class="login-card" style="max-width: 500px;">
+      <div class="panel-header" style="margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 12px;">
+        <h3 class="panel-title">✏️ แก้ไขข้อมูลรายการจอดรถ</h3>
+      </div>
+      
+      <form id="editLogForm" onsubmit="event.preventDefault(); saveEditedParkingLog();">
+        <input type="hidden" id="editLogId">
+        
+        <div class="form-group">
+          <label for="editLogPlate">ทะเบียนรถ (License Plate)*</label>
+          <input type="text" id="editLogPlate" class="input-field" placeholder="ตัวอย่าง: 1กก1111" required>
+        </div>
+        
+        <div class="form-row">
+          <div class="form-group">
+            <label for="editLogTimeIn">วันเวลาเข้า*</label>
+            <input type="datetime-local" id="editLogTimeIn" class="input-field" required>
+          </div>
+          <div class="form-group">
+            <label for="editLogTimeOut">วันเวลาออก (ว่างไว้หากยังไม่เช็คเอาท์)</label>
+            <input type="datetime-local" id="editLogTimeOut" class="input-field">
+          </div>
+        </div>
+        
+        <div style="display:flex; gap:10px; margin-top:20px;">
+          <button type="submit" class="btn btn-primary" style="flex: 1; height: 42px;">💾 บันทึกการแก้ไข</button>
+          <button type="button" class="btn btn-outline-danger" style="flex: 1; height: 42px;" onclick="closeEditParkingLogModal()">ยกเลิก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SheetJS for Excel Export -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

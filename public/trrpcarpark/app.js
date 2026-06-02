@@ -80,9 +80,18 @@ function initTheme() {
 function loadData() {
   // 1. Users
   loadUsersFromLocalStorage();
-  syncUsersWithBackend();
 
   // 2. Monthly Vehicles
+  loadMonthlyFromLocalStorage();
+
+  // 3. Logs (Check-in & Check-out records)
+  loadLogsFromLocalStorage();
+
+  // 4. Sync everything with backend
+  syncAllDataWithBackend();
+}
+
+function loadMonthlyFromLocalStorage() {
   const storedMonthly = localStorage.getItem('trrp_db_monthly');
   if (storedMonthly) {
     monthlyVehicles = JSON.parse(storedMonthly);
@@ -98,8 +107,9 @@ function loadData() {
     ];
     localStorage.setItem('trrp_db_monthly', JSON.stringify(monthlyVehicles));
   }
+}
 
-  // 3. Logs (Check-in & Check-out records)
+function loadLogsFromLocalStorage() {
   const storedLogs = localStorage.getItem('trrp_db_logs');
   if (storedLogs) {
     logs = JSON.parse(storedLogs);
@@ -148,6 +158,68 @@ function loadData() {
       }
     ];
     localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+  }
+}
+
+async function syncAllDataWithBackend() {
+  try {
+    const response = await fetch(`${API_BASE}/api/data`);
+    if (response.ok) {
+      const data = await response.json();
+      
+      // 1. Sync Users
+      if (data.users) {
+        users = data.users.map(u => ({
+          id: u.id,
+          username: u.username,
+          role: u.role,
+          pass: u.pin || u.pass || '1234'
+        }));
+        localStorage.setItem('trrp_db_users', JSON.stringify(users));
+        if (activeScreen === 'users') {
+          renderUsersTable();
+        }
+      }
+
+      // 2. Sync Monthly Vehicles
+      if (data.monthlyVehicles) {
+        monthlyVehicles = data.monthlyVehicles.map(m => ({
+          id: m.id,
+          plate: m.plate,
+          owner: m.owner,
+          company: m.company,
+          expMonth: m.expMonth,
+          isExecutive: m.isExecutive === 1 || m.isExecutive === true
+        }));
+        localStorage.setItem('trrp_db_monthly', JSON.stringify(monthlyVehicles));
+        if (activeScreen === 'monthly') {
+          renderMonthlyTable();
+        }
+      }
+
+      // 3. Sync Parking Logs
+      if (data.parkingLogs) {
+        logs = data.parkingLogs.map(l => ({
+          id: l.id,
+          plate: l.plate,
+          timeIn: l.timeIn,
+          timeOut: l.timeOut || null,
+          createdBy: l.createdBy,
+          createdAt: l.createdAt,
+          updatedBy: l.updatedBy || null,
+          updatedAt: l.updatedAt || null,
+          status: l.status,
+          amount: Number(l.amount || 0),
+          coupons: Number(l.coupons || 0)
+        }));
+        localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+        if (activeScreen === 'dashboard') {
+          renderDashboard();
+        }
+      }
+    }
+  } catch (error) {
+    console.warn("Could not sync all data with backend, using offline cache:", error);
   }
 }
 
@@ -436,7 +508,7 @@ function closeEditParkingLogModal() {
   document.getElementById('editLogModal').style.display = 'none';
 }
 
-function saveEditedParkingLog() {
+async function saveEditedParkingLog() {
   const logId = parseInt(document.getElementById('editLogId').value);
   const plate = document.getElementById('editLogPlate').value.trim();
   const timeInVal = document.getElementById('editLogTimeIn').value;
@@ -451,39 +523,75 @@ function saveEditedParkingLog() {
   if (idx === -1) return;
 
   const log = logs[idx];
-  log.plate = plate;
-  log.timeIn = new Date(timeInVal).toISOString();
+  const timeIn = new Date(timeInVal).toISOString();
+  let timeOut = null;
+  let status = 'parked';
+  let amount = 0;
+  let coupons = log.coupons || 0;
 
   if (timeOutVal) {
-    log.status = 'checked_out';
-    log.timeOut = new Date(timeOutVal).toISOString();
+    status = 'checked_out';
+    timeOut = new Date(timeOutVal).toISOString();
 
-    // Recalculate amount if not a monthly pass member
     const isMonthly = monthlyVehicles.some(mv => mv.plate.toLowerCase() === plate.toLowerCase());
     if (isMonthly) {
-      log.amount = 0;
-      log.coupons = 0;
+      amount = 0;
+      coupons = 0;
     } else {
-      const diffMs = new Date(log.timeOut) - new Date(log.timeIn);
+      const diffMs = new Date(timeOut) - new Date(timeIn);
       const diffMins = Math.max(0, Math.floor(diffMs / (60 * 1000)));
       const totalRoundedHours = Math.ceil(diffMins / 60);
       const payableHours = Math.max(0, totalRoundedHours - FREE_HOURS);
       const baseAmount = payableHours * HOURLY_RATE;
-      const coupons = log.coupons || 0;
-      log.amount = Math.max(0, baseAmount - (coupons * 20));
+      amount = Math.max(0, baseAmount - (coupons * 20));
     }
-  } else {
-    log.status = 'parked';
-    log.timeOut = null;
-    log.amount = 0;
-    log.coupons = 0;
   }
 
-  log.updatedBy = session.username;
-  log.updatedAt = new Date().toISOString();
+  // Try to save to central backend first
+  let savedOnBackend = false;
+  try {
+    const payload = {
+      id: logId,
+      plate,
+      timeIn,
+      timeOut,
+      createdBy: log.createdBy,
+      updatedBy: session.username,
+      status,
+      amount,
+      coupons
+    };
+    const response = await fetch(`${API_BASE}/api/parking/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (response.ok) {
+      const resData = await response.json();
+      if (resData && resData.success) {
+        savedOnBackend = true;
+        await syncAllDataWithBackend();
+      } else if (resData && resData.error) {
+        alert("ข้อผิดพลาดจากเซิร์ฟเวอร์: " + resData.error);
+        return;
+      }
+    }
+  } catch (error) {
+    console.warn("Could not save edited parking log to central backend, falling back to local storage:", error);
+  }
 
-  // Save to DB
-  localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+  if (!savedOnBackend) {
+    log.plate = plate;
+    log.timeIn = timeIn;
+    log.status = status;
+    log.timeOut = timeOut;
+    log.amount = amount;
+    log.coupons = coupons;
+    log.updatedBy = session.username;
+    log.updatedAt = new Date().toISOString();
+
+    localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+  }
 
   closeEditParkingLogModal();
   renderDashboard();
@@ -498,13 +606,40 @@ function isoToLocalDateString(isoString) {
 }
 
 // Delete parking record log (to correct typos)
-function deleteParkingLog(logId) {
+async function deleteParkingLog(logId) {
   const log = logs.find(l => l.id === logId);
   if (!log) return;
 
   if (confirm(`คุณแน่ใจว่าต้องการลบรายการจอดรถของทะเบียน "${log.plate}" หรือไม่?`)) {
-    logs = logs.filter(l => l.id !== logId);
-    localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+    let deletedOnBackend = false;
+    try {
+      const payload = {
+        id: Number(logId),
+        adminUsername: session ? session.username : 'System'
+      };
+      const response = await fetch(`${API_BASE}/api/parking/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (response.ok) {
+        const resData = await response.json();
+        if (resData && resData.success) {
+          deletedOnBackend = true;
+          await syncAllDataWithBackend();
+        } else if (resData && resData.error) {
+          alert("ข้อผิดพลาดจากเซิร์ฟเวอร์: " + resData.error);
+          return;
+        }
+      }
+    } catch (error) {
+      console.warn("Could not delete parking log from central backend, falling back to local storage:", error);
+    }
+
+    if (!deletedOnBackend) {
+      logs = logs.filter(l => l.id !== logId);
+      localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+    }
     
     // If active checkout was loaded with this log, clear it
     if (activeSelectedLog && activeSelectedLog.id === logId) {
@@ -573,7 +708,7 @@ function exportDailyLogsToExcel() {
 // ==========================================
 // 📥 SCREEN 2: CHECK-IN
 // ==========================================
-function submitCheckIn() {
+async function submitCheckIn() {
   const plate = document.getElementById('chkInPlate').value.trim();
   const customTime = document.getElementById('chkInTime').value;
 
@@ -582,27 +717,58 @@ function submitCheckIn() {
     return;
   }
 
-  // Create new active parking log
-  const newId = logs.length > 0 ? Math.max(...logs.map(l => l.id)) + 1 : 10001;
-  const newCheckIn = {
-    id: newId,
-    plate,
-    timeIn: new Date(customTime).toISOString(),
-    timeOut: null,
-    createdBy: session.username,
-    createdAt: new Date().toISOString(),
-    updatedBy: null,
-    updatedAt: null,
-    status: 'parked',
-    amount: 0,
-    coupons: 0
-  };
+  const timeIn = new Date(customTime).toISOString();
+  const createdBy = session.username;
 
-  logs.push(newCheckIn);
-  
-  // Save to database
-  localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
-  
+  // Try to save to central backend first
+  let savedOnBackend = false;
+  try {
+    const payload = {
+      plate,
+      timeIn,
+      createdBy,
+      status: 'parked',
+      amount: 0,
+      coupons: 0
+    };
+    const response = await fetch(`${API_BASE}/api/parking/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (response.ok) {
+      const resData = await response.json();
+      if (resData && resData.success) {
+        savedOnBackend = true;
+        await syncAllDataWithBackend();
+      } else if (resData && resData.error) {
+        alert("ข้อผิดพลาดจากเซิร์ฟเวอร์: " + resData.error);
+        return;
+      }
+    }
+  } catch (error) {
+    console.warn("Could not save check-in to central backend, falling back to local storage:", error);
+  }
+
+  if (!savedOnBackend) {
+    const newId = logs.length > 0 ? Math.max(...logs.map(l => l.id)) + 1 : 10001;
+    const newCheckIn = {
+      id: newId,
+      plate,
+      timeIn,
+      timeOut: null,
+      createdBy,
+      createdAt: new Date().toISOString(),
+      updatedBy: null,
+      updatedAt: null,
+      status: 'parked',
+      amount: 0,
+      coupons: 0
+    };
+    logs.push(newCheckIn);
+    localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+  }
+
   // Reset Form
   document.getElementById('chkInPlate').value = '';
   resetCheckInTimeField();
@@ -798,7 +964,7 @@ function cancelCheckoutBill() {
 }
 
 // Save Check-Out logs
-function submitCheckOut() {
+async function submitCheckOut() {
   if (!activeSelectedLog) return;
 
   const now = new Date();
@@ -818,16 +984,51 @@ function submitCheckOut() {
     finalAmount = Math.max(0, currentPayableBaseAmount - (coupons * 20));
   }
 
-  // Update record metadata
-  logs[logIndex].status = 'checked_out';
-  logs[logIndex].timeOut = timeOutISO;
-  logs[logIndex].amount = finalAmount;
-  logs[logIndex].coupons = coupons;
-  logs[logIndex].updatedBy = session.username;
-  logs[logIndex].updatedAt = now.toISOString();
+  // Try to save to central backend first
+  let savedOnBackend = false;
+  try {
+    const payload = {
+      id: activeSelectedLog.id,
+      plate: activeSelectedLog.plate,
+      timeIn: activeSelectedLog.timeIn,
+      timeOut: timeOutISO,
+      createdBy: activeSelectedLog.createdBy,
+      updatedBy: session.username,
+      status: 'checked_out',
+      amount: finalAmount,
+      coupons
+    };
+    const response = await fetch(`${API_BASE}/api/parking/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (response.ok) {
+      const resData = await response.json();
+      if (resData && resData.success) {
+        savedOnBackend = true;
+        await syncAllDataWithBackend();
+      } else if (resData && resData.error) {
+        alert("ข้อผิดพลาดจากเซิร์ฟเวอร์: " + resData.error);
+        return;
+      }
+    }
+  } catch (error) {
+    console.warn("Could not save check-out to central backend, falling back to local storage:", error);
+  }
 
-  // Save database
-  localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+  if (!savedOnBackend) {
+    // Update record metadata
+    logs[logIndex].status = 'checked_out';
+    logs[logIndex].timeOut = timeOutISO;
+    logs[logIndex].amount = finalAmount;
+    logs[logIndex].coupons = coupons;
+    logs[logIndex].updatedBy = session.username;
+    logs[logIndex].updatedAt = now.toISOString();
+
+    // Save database
+    localStorage.setItem('trrp_db_logs', JSON.stringify(logs));
+  }
 
   const successPlate = activeSelectedLog.plate;
   
@@ -885,7 +1086,7 @@ function renderMonthlyTable() {
   });
 }
 
-function saveMonthlyVehicle() {
+async function saveMonthlyVehicle() {
   const id = document.getElementById('monthlyId').value;
   const plate = document.getElementById('monPlate').value.trim();
   const owner = document.getElementById('monOwner').value.trim();
@@ -898,30 +1099,56 @@ function saveMonthlyVehicle() {
     return;
   }
 
-  if (id) {
-    // Edit member
-    const idx = monthlyVehicles.findIndex(mv => mv.id === parseInt(id));
-    if (idx !== -1) {
-      monthlyVehicles[idx] = { id: parseInt(id), plate, owner, company, expMonth, isExecutive };
+  // Try to save to central backend first
+  let savedOnBackend = false;
+  try {
+    const payload = {
+      id: id ? Number(id) : undefined,
+      plate,
+      owner,
+      company,
+      expMonth,
+      isExecutive,
+      adminUsername: session ? session.username : 'System'
+    };
+    const response = await fetch(`${API_BASE}/api/monthly/save`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    if (response.ok) {
+      const resData = await response.json();
+      if (resData && resData.success) {
+        savedOnBackend = true;
+        await syncAllDataWithBackend();
+      } else if (resData && resData.error) {
+        alert("ข้อผิดพลาดจากเซิร์ฟเวอร์: " + resData.error);
+        return;
+      }
     }
-  } else {
-    // Add member
-    const newId = monthlyVehicles.length > 0 ? Math.max(...monthlyVehicles.map(m => m.id)) + 1 : 1;
-    // Check if plate already registered
-    if (monthlyVehicles.some(m => m.plate.toLowerCase() === plate.toLowerCase())) {
-      alert("ทะเบียนรถนี้ได้รับการลงทะเบียนรายเดือนไว้ในระบบแล้ว!");
-      return;
-    }
-    monthlyVehicles.push({ id: newId, plate, owner, company, expMonth, isExecutive });
+  } catch (error) {
+    console.warn("Could not save monthly vehicle to central backend, falling back to local storage:", error);
   }
 
-  // Save to DB
-  localStorage.setItem('trrp_db_monthly', JSON.stringify(monthlyVehicles));
+  if (!savedOnBackend) {
+    if (id) {
+      const idx = monthlyVehicles.findIndex(mv => mv.id === parseInt(id));
+      if (idx !== -1) {
+        monthlyVehicles[idx] = { id: parseInt(id), plate, owner, company, expMonth, isExecutive };
+      }
+    } else {
+      if (monthlyVehicles.some(m => m.plate.toLowerCase() === plate.toLowerCase())) {
+        alert("ทะเบียนรถนี้ได้รับการลงทะเบียนรายเดือนไว้ในระบบแล้ว!");
+        return;
+      }
+      const newId = monthlyVehicles.length > 0 ? Math.max(...monthlyVehicles.map(m => m.id)) + 1 : 1;
+      monthlyVehicles.push({ id: newId, plate, owner, company, expMonth, isExecutive });
+    }
+    localStorage.setItem('trrp_db_monthly', JSON.stringify(monthlyVehicles));
+  }
   
-  // Refresh and reset
   renderMonthlyTable();
   resetMonthlyForm();
-  
   alert("บันทึกสิทธิ์รถรายเดือนเรียบร้อย!");
 }
 
@@ -940,10 +1167,37 @@ function editMonthlyVehicle(id) {
   document.getElementById('btnCancelMonEdit').style.display = 'inline-flex';
 }
 
-function deleteMonthlyVehicle(id) {
+async function deleteMonthlyVehicle(id) {
   if (confirm("คุณแน่ใจว่าต้องการลบสิทธิ์สมาชิกรายเดือนคันนี้ใช่หรือไม่?")) {
-    monthlyVehicles = monthlyVehicles.filter(m => m.id !== id);
-    localStorage.setItem('trrp_db_monthly', JSON.stringify(monthlyVehicles));
+    let deletedOnBackend = false;
+    try {
+      const payload = {
+        id: Number(id),
+        adminUsername: session ? session.username : 'System'
+      };
+      const response = await fetch(`${API_BASE}/api/monthly/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (response.ok) {
+        const resData = await response.json();
+        if (resData && resData.success) {
+          deletedOnBackend = true;
+          await syncAllDataWithBackend();
+        } else if (resData && resData.error) {
+          alert("ข้อผิดพลาดจากเซิร์ฟเวอร์: " + resData.error);
+          return;
+        }
+      }
+    } catch (error) {
+      console.warn("Could not delete monthly vehicle from central backend, falling back to local storage:", error);
+    }
+
+    if (!deletedOnBackend) {
+      monthlyVehicles = monthlyVehicles.filter(m => m.id !== id);
+      localStorage.setItem('trrp_db_monthly', JSON.stringify(monthlyVehicles));
+    }
     renderMonthlyTable();
   }
 }
@@ -1145,26 +1399,7 @@ function loadUsersFromLocalStorage() {
 }
 
 async function syncUsersWithBackend() {
-  try {
-    const response = await fetch(`${API_BASE}/api/data`);
-    if (response.ok) {
-      const data = await response.json();
-      if (data && data.users) {
-        users = data.users.map(u => ({
-          id: u.id,
-          username: u.username,
-          role: u.role,
-          pass: u.pin || u.pass || '1234'
-        }));
-        localStorage.setItem('trrp_db_users', JSON.stringify(users));
-        if (activeScreen === 'users') {
-          renderUsersTable();
-        }
-      }
-    }
-  } catch (error) {
-    console.warn("Could not sync users with backend, using offline cache:", error);
-  }
+  await syncAllDataWithBackend();
 }
 
 function resetUserForm() {

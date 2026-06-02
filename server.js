@@ -293,6 +293,177 @@ app.post('/api/users/delete', (req, res) => {
   res.json({ success: true, log });
 });
 
+app.post('/api/monthly/save', (req, res) => {
+  const { id, plate, owner, company, expMonth, isExecutive, adminUsername } = req.body;
+  if (!plate || !owner || !company || !expMonth || adminUsername === undefined) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const db = readDB();
+  const duplicate = db.monthlyVehicles.find(mv => mv.plate.toLowerCase() === plate.trim().toLowerCase() && mv.id !== Number(id));
+  if (duplicate) {
+    return res.status(400).json({ error: "ทะเบียนรถนี้ได้รับการลงทะเบียนรายเดือนไว้ในระบบแล้ว" });
+  }
+
+  let vehicle;
+  let actionText = "";
+
+  if (id) {
+    const idx = db.monthlyVehicles.findIndex(mv => mv.id === Number(id));
+    if (idx === -1) {
+      return res.status(404).json({ error: "ไม่พบข้อมูลสมาชิกรายเดือนนี้" });
+    }
+    vehicle = db.monthlyVehicles[idx];
+    vehicle.plate = plate.trim();
+    vehicle.owner = owner.trim();
+    vehicle.company = company.trim();
+    vehicle.expMonth = expMonth;
+    vehicle.isExecutive = !!isExecutive;
+    
+    db.monthlyVehicles[idx] = vehicle;
+    actionText = `แก้ไขข้อมูลสิทธิ์สมาชิกรายเดือน: ${plate} (เจ้าของ: ${owner})`;
+  } else {
+    const newId = db.monthlyVehicles.length > 0 ? Math.max(...db.monthlyVehicles.map(m => m.id)) + 1 : 1;
+    vehicle = {
+      id: newId,
+      plate: plate.trim(),
+      owner: owner.trim(),
+      company: company.trim(),
+      expMonth,
+      isExecutive: !!isExecutive
+    };
+    db.monthlyVehicles.push(vehicle);
+    actionText = `ลงทะเบียนสมาชิกรายเดือนใหม่: ${plate} (เจ้าของ: ${owner})`;
+  }
+
+  const log = logAction(adminUsername, actionText);
+  writeDB(db);
+
+  broadcast({
+    type: "monthly_updated",
+    monthlyVehicles: db.monthlyVehicles,
+    log
+  });
+
+  res.json({ success: true, vehicle, log });
+});
+
+app.post('/api/monthly/delete', (req, res) => {
+  const { id, adminUsername } = req.body;
+  if (!id || adminUsername === undefined) {
+    return res.status(400).json({ error: "Missing id or adminUsername" });
+  }
+
+  const db = readDB();
+  const idx = db.monthlyVehicles.findIndex(mv => mv.id === Number(id));
+  if (idx === -1) {
+    return res.status(404).json({ error: "ไม่พบข้อมูลสมาชิกรายเดือนนี้" });
+  }
+
+  const deleted = db.monthlyVehicles[idx];
+  db.monthlyVehicles.splice(idx, 1);
+
+  const log = logAction(adminUsername, `ลบสิทธิ์สมาชิกรายเดือน: ${deleted.plate} (เจ้าของ: ${deleted.owner})`);
+  writeDB(db);
+
+  broadcast({
+    type: "monthly_updated",
+    monthlyVehicles: db.monthlyVehicles,
+    log
+  });
+
+  res.json({ success: true, log });
+});
+
+app.post('/api/parking/save', (req, res) => {
+  const { id, plate, timeIn, timeOut, createdBy, updatedBy, status, amount, coupons } = req.body;
+  if (!plate || !timeIn || !status || createdBy === undefined) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const db = readDB();
+  let logRecord;
+  let actionText = "";
+
+  if (id) {
+    const idx = db.parkingLogs.findIndex(l => l.id === Number(id));
+    if (idx === -1) {
+      return res.status(404).json({ error: "ไม่พบข้อมูลรายการจอดรถนี้" });
+    }
+    logRecord = db.parkingLogs[idx];
+    logRecord.plate = plate.trim();
+    logRecord.timeIn = timeIn;
+    logRecord.timeOut = timeOut || null;
+    logRecord.status = status;
+    logRecord.amount = Number(amount || 0);
+    logRecord.coupons = Number(coupons || 0);
+    if (updatedBy) {
+      logRecord.updatedBy = updatedBy;
+      logRecord.updatedAt = new Date().toISOString();
+    }
+    
+    db.parkingLogs[idx] = logRecord;
+    actionText = status === 'checked_out'
+      ? `บันทึกรถออก: ${plate} (ยอดชำระ: ฿${amount})`
+      : `แก้ไขประวัติจอดรถ: ${plate}`;
+  } else {
+    const newId = db.parkingLogs.length > 0 ? Math.max(...db.parkingLogs.map(l => l.id)) + 1 : 10001;
+    logRecord = {
+      id: newId,
+      plate: plate.trim(),
+      timeIn,
+      timeOut: timeOut || null,
+      createdBy,
+      createdAt: new Date().toISOString(),
+      updatedBy: null,
+      updatedAt: null,
+      status,
+      amount: Number(amount || 0),
+      coupons: Number(coupons || 0)
+    };
+    db.parkingLogs.push(logRecord);
+    actionText = `บันทึกรถเข้า: ${plate}`;
+  }
+
+  const log = logAction(updatedBy || createdBy, actionText);
+  writeDB(db);
+
+  broadcast({
+    type: "parking_updated",
+    parkingLogs: db.parkingLogs,
+    log
+  });
+
+  res.json({ success: true, logRecord, log });
+});
+
+app.post('/api/parking/delete', (req, res) => {
+  const { id, adminUsername } = req.body;
+  if (!id || adminUsername === undefined) {
+    return res.status(400).json({ error: "Missing id or adminUsername" });
+  }
+
+  const db = readDB();
+  const idx = db.parkingLogs.findIndex(l => l.id === Number(id));
+  if (idx === -1) {
+    return res.status(404).json({ error: "ไม่พบข้อมูลรายการจอดรถนี้" });
+  }
+
+  const deleted = db.parkingLogs[idx];
+  db.parkingLogs.splice(idx, 1);
+
+  const log = logAction(adminUsername, `ลบรายการจอดรถ: ${deleted.plate}`);
+  writeDB(db);
+
+  broadcast({
+    type: "parking_updated",
+    parkingLogs: db.parkingLogs,
+    log
+  });
+
+  res.json({ success: true, log });
+});
+
 // WebSocket Server Handler
 wss.on('connection', (ws) => {
   console.log('Client connected to WebSocket');
@@ -304,7 +475,9 @@ wss.on('connection', (ws) => {
     products: db.products,
     users: db.users,
     settings: db.settings,
-    logs: db.logs
+    logs: db.logs,
+    monthlyVehicles: db.monthlyVehicles,
+    parkingLogs: db.parkingLogs
   }));
 
   ws.on('message', (message) => {

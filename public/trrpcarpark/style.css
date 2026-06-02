@@ -548,128 +548,6 @@ body.dark-mode .moon-icon { display: block; }
   color: var(--text-muted);
   margin-top: 2px;
 }
-
-/* Parking Slot Map Grid */
-.parking-slots-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
-  gap: 12px;
-  padding: 4px 0;
-}
-
-.parking-slot {
-  aspect-ratio: 1;
-  border-radius: var(--radius-md);
-  border: 1.5px dashed var(--border-color);
-  background: rgba(255, 255, 255, 0.05);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  cursor: pointer;
-  position: relative;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  overflow: hidden;
-}
-
-.parking-slot:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: var(--shadow-md);
-}
-
-.slot-id {
-  font-size: 14px;
-  font-weight: 700;
-  font-family: 'Outfit', sans-serif;
-  color: var(--text-secondary);
-  z-index: 2;
-}
-
-.slot-status-text {
-  font-size: 9.5px;
-  font-weight: 500;
-  text-transform: uppercase;
-  z-index: 2;
-}
-
-.slot-car-plate {
-  font-size: 10px;
-  font-weight: 600;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.15);
-  color: white;
-  z-index: 2;
-  margin-top: 2px;
-}
-
-.parking-slot.slot-free {
-  border-style: solid;
-  border-color: rgba(16, 185, 129, 0.3);
-  background: var(--success-glow);
-  color: var(--success-hover);
-}
-
-.parking-slot.slot-free:hover {
-  border-color: var(--success);
-  background: rgba(16, 185, 129, 0.2);
-}
-
-.parking-slot.slot-free .slot-id {
-  color: var(--success-hover);
-}
-
-.parking-slot.slot-taken {
-  border-style: solid;
-  border-color: rgba(239, 68, 68, 0.3);
-  background: var(--danger-glow);
-  color: var(--danger-hover);
-}
-
-.parking-slot.slot-taken:hover {
-  border-color: var(--danger);
-  background: rgba(239, 68, 68, 0.2);
-}
-
-.parking-slot.slot-taken .slot-id {
-  color: var(--danger-hover);
-}
-
-.parking-slot.slot-taken::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: radial-gradient(circle, rgba(239, 68, 68, 0.15) 10%, transparent 80%);
-  animation: pulse-glow 2.5s infinite ease-in-out;
-  z-index: 1;
-}
-
-@keyframes pulse-glow {
-  0% { opacity: 0.3; transform: scale(0.95); }
-  50% { opacity: 0.9; transform: scale(1.05); }
-  100% { opacity: 0.3; transform: scale(0.95); }
-}
-
-.parking-slot.slot-vip {
-  box-shadow: inset 0 0 10px rgba(245, 158, 11, 0.1);
-}
-
-.parking-slot.slot-vip::after {
-  content: '★ VIP';
-  position: absolute;
-  top: 4px;
-  right: 6px;
-  font-size: 7px;
-  font-weight: 700;
-  color: var(--warning);
-  letter-spacing: 0.5px;
-}
-
 /* Double Box Layout (Forms left / Tables right) */
 .control-box-double {
   display: grid;
@@ -1034,12 +912,6 @@ body.dark-mode .data-table tbody tr:hover {
   font-style: italic;
 }
 
-.td-slot {
-  font-weight: 700;
-  font-family: 'Outfit', sans-serif;
-  color: var(--primary);
-}
-
 .td-plate {
   font-weight: 600;
 }
@@ -1096,4 +968,12 @@ body.dark-mode .data-table tbody tr:hover {
 .btn-action-edit:hover {
   background: var(--primary);
   color: white;
+}
+
+/* Active Highlight for Dashboard KPI filter cards */
+.stat-card.active-card {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-glow);
+  transform: translateY(-4px);
+  background: var(--primary-glow);
 }
