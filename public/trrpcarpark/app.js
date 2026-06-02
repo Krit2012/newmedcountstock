@@ -1,3 +1,8 @@
+// API Configuration
+const API_BASE = window.location.hostname.includes('pages.dev')
+  ? 'https://newmedcountstock.pages.dev'
+  : '';
+
 // Core State Models
 let logs = [];
 let monthlyVehicles = [];
@@ -1023,7 +1028,7 @@ async function saveUserAccount() {
       pin: pass,
       adminUsername: session ? session.username : 'System'
     };
-    const response = await fetch('/api/users/save', {
+    const response = await fetch(`${API_BASE}/api/users/save`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
@@ -1099,7 +1104,7 @@ async function deleteUserAccount(id) {
         id: Number(id),
         adminUsername: session ? session.username : 'System'
       };
-      const response = await fetch('/api/users/delete', {
+      const response = await fetch(`${API_BASE}/api/users/delete`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -1141,7 +1146,7 @@ function loadUsersFromLocalStorage() {
 
 async function syncUsersWithBackend() {
   try {
-    const response = await fetch('/api/data');
+    const response = await fetch(`${API_BASE}/api/data`);
     if (response.ok) {
       const data = await response.json();
       if (data && data.users) {
