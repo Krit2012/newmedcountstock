@@ -106,8 +106,8 @@ const defaultProducts = [
 
 const defaultUsers = [
   { id: 1, username: "admin", role: "admin", pin: "1234" },
-  { id: 2, username: "somchai", role: "user" },
-  { id: 3, username: "kim", role: "user" }
+  { id: 2, username: "somchai", role: "user", pin: "1234" },
+  { id: 3, username: "kim", role: "user", pin: "1234" }
 ];
 
 function initDB() {
@@ -120,6 +120,7 @@ function initDB() {
         round1Locked: false,
         round2Locked: true
       },
+      barcodes: [],
       logs: [
         {
           id: 1,
@@ -148,62 +149,11 @@ export function readDB() {
       migrated = true;
     }
     
-    if (!db.monthlyVehicles) {
-      const now = new Date();
-      const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 7);
-      const prevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().slice(0, 7);
-      db.monthlyVehicles = [
-        { id: 1, plate: '1กก1111', owner: 'คุณเกียรติภูมิ มั่นคง', company: 'กลุ่มบริษัท แอดวานซ์', expMonth: nextMonth, isExecutive: true },
-        { id: 2, plate: '2กก2222', owner: 'คุณวิชัย เลิศลอย', company: 'กลุ่มบริษัท บิลเดอร์', expMonth: prevMonth, isExecutive: false }
-      ];
+    if (!db.barcodes) {
+      db.barcodes = [];
       migrated = true;
     }
-
-    if (!db.parkingLogs) {
-      const now = new Date();
-      db.parkingLogs = [
-        {
-          id: 10001,
-          plate: '1กก1111',
-          timeIn: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 9, 10).toISOString(),
-          timeOut: null,
-          createdBy: 'admin',
-          createdAt: new Date().toISOString(),
-          updatedBy: null,
-          updatedAt: null,
-          status: 'parked',
-          amount: 0,
-          coupons: 0
-        },
-        {
-          id: 10002,
-          plate: '2กก2222',
-          timeIn: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 10, 15).toISOString(),
-          timeOut: null,
-          createdBy: 'admin',
-          createdAt: new Date().toISOString(),
-          updatedBy: null,
-          updatedAt: null,
-          status: 'parked',
-          amount: 0,
-          coupons: 0
-        },
-        {
-          id: 10003,
-          plate: '3กก3333',
-          timeIn: new Date(now.getFullYear(), now.getMonth(), now.getDate(), 11, 30).toISOString(),
-          timeOut: null,
-          createdBy: 'admin',
-          createdAt: new Date().toISOString(),
-          updatedBy: null,
-          updatedAt: null,
-          status: 'parked',
-          amount: 0,
-          coupons: 0
-        }
-      ];
-      migrated = true;
-    }
+    
 
     if (migrated) {
       writeDB(db);

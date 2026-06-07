@@ -2,6 +2,7 @@
 let currentUser = "";
 let currentRole = "user";
 let products = [];
+let dirtyProductNos = new Set();
 let settings = {
   activeRound: 1,
   round1Locked: false,
@@ -15,6 +16,7 @@ let ws = null;
 let html5QrScanner = null;
 let dashCardFilter = "all";
 let users = [];
+let barcodes = [];
 
 // Audio Feedback for scans (synthesized via Web Audio API - no external assets needed!)
 function playScanSound(success = true) {
@@ -85,6 +87,35 @@ window.addEventListener('DOMContentLoaded', () => {
       if (files.length > 0) {
         document.getElementById('excelFileInput').files = files;
         handleExcelImport({ target: { files: files } });
+      }
+    }, false);
+  }
+
+  // Set up Barcode Drag and Drop event listeners
+  const barcodeDropZone = document.getElementById('barcodeDropZone');
+  if (barcodeDropZone) {
+    ['dragenter', 'dragover'].forEach(eventName => {
+      barcodeDropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        barcodeDropZone.style.borderColor = 'var(--secondary)';
+        barcodeDropZone.style.backgroundColor = 'var(--secondary-light)';
+      }, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      barcodeDropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        barcodeDropZone.style.borderColor = 'var(--border-focus)';
+        barcodeDropZone.style.backgroundColor = 'var(--bg-app)';
+      }, false);
+    });
+
+    barcodeDropZone.addEventListener('drop', (e) => {
+      const dt = e.dataTransfer;
+      const files = dt.files;
+      if (files.length > 0) {
+        document.getElementById('barcodeExcelFileInput').files = files;
+        handleBarcodeExcelImport({ target: { files: files } });
       }
     }, false);
   }
@@ -163,6 +194,8 @@ function logout() {
   localStorage.removeItem('newmed_role');
   currentUser = "";
   currentRole = "user";
+  dirtyProductNos.clear();
+  updateUnsavedBanner();
 
   if (ws) {
     ws.close();
@@ -193,6 +226,7 @@ async function fetchInitialData() {
     users = data.users || [];
     settings = data.settings || { activeRound: 1, round1Locked: false, round2Locked: true };
     logs = data.logs || [];
+    barcodes = data.barcodes || [];
 
     // Populate inputs in Admin Settings
     if (currentRole === 'admin') {
@@ -232,6 +266,8 @@ function initWebSocket() {
   if (syncIntervalId) clearInterval(syncIntervalId);
 
   // Start the 3-second sync polling loop
+  // Disabled auto-refresh polling loop to allow manual save & refresh as requested
+  /*
   syncIntervalId = setInterval(async () => {
     try {
       const res = await fetch('/api/updates');
@@ -247,15 +283,12 @@ function initWebSocket() {
       console.warn("Polling sync error, retrying...", e);
     }
   }, 3000);
+  */
 
   // Mock ws object to prevent errors on global ws references
   ws = {
     readyState: 1, // WebSocket.OPEN
     close: () => {
-      if (syncIntervalId) {
-        clearInterval(syncIntervalId);
-        syncIntervalId = null;
-      }
       console.log("Cloudflare sync loop stopped.");
     }
   };
@@ -464,9 +497,15 @@ function renderProducts() {
 
   // 1. Text Search override / combine
   if (searchQuery !== "") {
+    // Find product codes that have a barcode matching the search query
+    const matchingCodes = barcodes
+      .filter(b => b.barcode && String(b.barcode).toLowerCase().includes(searchQuery))
+      .map(b => b.productCode.toLowerCase());
+
     filtered = filtered.filter(p =>
       p.productCode.toLowerCase().includes(searchQuery) ||
-      p.productName.toLowerCase().includes(searchQuery)
+      p.productName.toLowerCase().includes(searchQuery) ||
+      matchingCodes.includes(p.productCode.toLowerCase())
     );
   } else {
     // If no search query, filter by selected Location or Alphabet
@@ -533,10 +572,6 @@ function renderProducts() {
           <span style="background-color: var(--primary-light); color: var(--primary-hover); padding: 2px 6px; border-radius: 4px;">${p.unit}</span>
         </div>
         <div class="product-title">${p.productName}</div>
-        <div class="product-stock-reference">
-          <span>สต๊อกในระบบ: <strong class="stock-value">${p.systemQty} ${p.unit}</strong></span>
-          ${currentRole === 'admin' ? `<span>ราคาเฉลี่ย: ฿${p.averagePrice.toFixed(2)}</span>` : ''}
-        </div>
       </div>
       
       <div class="product-count-area">
@@ -547,7 +582,7 @@ function renderProducts() {
                  class="counter-input" 
                  placeholder="-" 
                  value="${displayCountVal}" 
-                 onblur="saveCount(${p.productNo}, '${targetField}', this.value)"
+                 oninput="localUpdateCount(${p.productNo}, '${targetField}', this.value)"
                  onkeydown="if(event.key==='Enter') this.blur()"
                  inputmode="numeric"
                  ${isLocked ? 'disabled' : ''}>
@@ -630,7 +665,209 @@ function adjustCount(productNo, field, amount) {
   let newVal = Math.max(0, currentVal + amount);
   input.value = newVal;
 
-  saveCount(productNo, field, newVal);
+  localUpdateCount(productNo, field, newVal);
+}
+
+// Local update state count
+function localUpdateCount(productNo, field, value) {
+  const cleanedVal = value === "" || isNaN(value) ? null : Number(value);
+  const prod = products.find(p => p.productNo === productNo);
+  if (prod) {
+    prod[field] = cleanedVal;
+    
+    // Stamp user and datetime locally
+    const prefix = field.substring(6); // e.g. "count_a1" -> "a1"
+    prod[`user_${prefix}`] = currentUser;
+    prod[`datetime_${prefix}`] = new Date().toISOString();
+
+    dirtyProductNos.add(productNo);
+
+    // Visual indicator of unsaved local changes
+    const stamp = document.getElementById(`stamp-${productNo}`);
+    if (stamp) {
+      stamp.innerHTML = `<span style="color: var(--warning); font-weight: bold;">แก้ไขแล้ว (ยังไม่ได้เซฟ)</span>`;
+    }
+    
+    updateUnsavedBanner();
+  }
+}
+
+// Bulk save counts to database
+function saveAllCounts() {
+  if (dirtyProductNos.size === 0) {
+    alert("ℹ️ ไม่พบข้อมูลการนับสต๊อกใหม่ที่ต้องบันทึก");
+    return;
+  }
+
+  const activeRound = settings.activeRound;
+  const isRound1 = activeRound === 1;
+  const targetField = isRound1
+    ? (filterMode === 'location' ? 'count_l1' : 'count_a1')
+    : (filterMode === 'location' ? 'count_l2' : 'count_a2');
+
+  const updates = Array.from(dirtyProductNos).map(productNo => {
+    const prod = products.find(p => p.productNo === productNo);
+    return {
+      productNo,
+      field: targetField,
+      value: prod[targetField]
+    };
+  });
+
+  const saveBtn = document.getElementById('btnSaveStock');
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = "⌛ กำลังบันทึก...";
+  }
+
+  fetch('/api/products/bulk-update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      updates,
+      username: currentUser
+    })
+  })
+    .then(res => res.json())
+    .then(data => {
+      if (data.error) {
+        alert("⚠️ บันทึกข้อมูลล้มเหลว: " + data.error);
+      } else {
+        // Flash saved indicator for each updated product card currently in DOM
+        updates.forEach(upd => {
+          const indicator = document.getElementById(`saved-${upd.productNo}`);
+          if (indicator) {
+            indicator.classList.add('show');
+            indicator.style.animation = 'glowCheck 0.6s ease-out';
+            setTimeout(() => {
+              indicator.classList.remove('show');
+              indicator.style.animation = '';
+            }, 1500);
+          }
+          
+          // Re-render stamp text
+          const stamp = document.getElementById(`stamp-${upd.productNo}`);
+          if (stamp) {
+            const now = new Date();
+            const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`;
+            stamp.innerHTML = `ผู้บันทึก: <span class="stamp-user">${currentUser}</span> (${timeStr})`;
+            stamp.style.color = '';
+          }
+        });
+
+        dirtyProductNos.clear();
+        updateUnsavedBanner();
+        playScanSound(true);
+        alert(`🟢 บันทึกข้อมูลสต๊อกสำเร็จ จำนวน ${data.count} รายการ!`);
+      }
+    })
+    .catch(err => {
+      console.error("Bulk save API failed:", err);
+      alert("⚠️ เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์");
+    })
+    .finally(() => {
+      if (saveBtn) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = "💾 Save";
+      }
+    });
+}
+
+// Manual refresh stock data from server
+function manualRefreshStock() {
+  if (dirtyProductNos.size > 0) {
+    const confirmDiscard = confirm("⚠️ คุณมีข้อมูลการแก้ไขที่ยังไม่ได้บันทึก หากกด Refresh ข้อมูลที่คุณนับไว้จะหายไป ต้องการทำต่อหรือไม่?");
+    if (!confirmDiscard) return;
+  }
+
+  const refreshBtn = document.getElementById('btnRefreshStock');
+  if (refreshBtn) {
+    refreshBtn.disabled = true;
+    refreshBtn.textContent = "⌛ กำลังโหลด...";
+  }
+
+  return fetchInitialData()
+    .then(() => {
+      dirtyProductNos.clear();
+      updateUnsavedBanner();
+      playScanSound(true);
+      alert("🟢 อัปเดตข้อมูลล่าสุดจากเซิร์ฟเวอร์เรียบร้อยแล้ว!");
+    })
+    .catch(err => {
+      console.error("Refresh failed:", err);
+      alert("⚠️ ไม่สามารถดึงข้อมูลล่าสุดได้");
+    })
+    .finally(() => {
+      if (refreshBtn) {
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = "🔄 Refresh";
+      }
+    });
+}
+
+// Excess product Modal controls
+function openExcessModal() {
+  const modal = document.getElementById('excessProductModal');
+  if (modal) {
+    modal.style.display = 'flex';
+    document.getElementById('excessProductName').value = '';
+    
+    // Auto-fill location if location filter is currently active and selected
+    const locDropdown = document.getElementById('locFilterDropdown');
+    document.getElementById('excessLocation').value = (filterMode === 'location' && locDropdown) ? locDropdown.value : '';
+    
+    document.getElementById('excessUnit').value = '';
+    document.getElementById('excessCountVal').value = '';
+    
+    const activeRound = settings.activeRound;
+    document.getElementById('excessCountLabel').textContent = `จำนวนที่นับได้ (นับครั้งที่ ${activeRound}):`;
+  }
+}
+
+function closeExcessModal() {
+  const modal = document.getElementById('excessProductModal');
+  if (modal) modal.style.display = 'none';
+}
+
+function handleAddExcessSubmit() {
+  const productName = document.getElementById('excessProductName').value.trim();
+  const location = document.getElementById('excessLocation').value.trim();
+  const unit = document.getElementById('excessUnit').value.trim();
+  const countVal = Number(document.getElementById('excessCountVal').value);
+
+  if (!productName || !location || !unit || isNaN(countVal)) {
+    alert("⚠️ กรุณากรอกข้อมูลให้ครบถ้วน");
+    return;
+  }
+
+  fetch('/api/products/add-excess', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      productName,
+      location,
+      unit,
+      countVal,
+      username: currentUser
+    })
+  })
+    .then(res => res.json())
+    .then(data => {
+      if (data.error) {
+        alert("⚠️ บันทึกสินค้าเกินล้มเหลว: " + data.error);
+      } else {
+        playScanSound(true);
+        alert(`🟢 บันทึกสินค้าเกิน "${productName}" สำเร็จ!`);
+        closeExcessModal();
+        
+        // Force pull initial data to see new excess product in UI
+        fetchInitialData();
+      }
+    })
+    .catch(err => {
+      console.error("Add excess product failed:", err);
+      alert("⚠️ เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์");
+    });
 }
 
 // Save count API trigger
@@ -853,9 +1090,9 @@ function renderDashboard() {
       if (variance === 0) {
         statusBadge = `<span style="color:var(--success); font-weight:700;">🟢 ยอดตรง</span>`;
       } else if (variance > 0) {
-        statusBadge = `<span style="color:var(--warning); font-weight:700;">📈 เกิน (+${variance})</span>`;
+        statusBadge = `<span style="color:var(--warning); font-weight:700;">⬆️ เกิน (+${variance})</span>`;
       } else {
-        statusBadge = `<span style="color:var(--danger); font-weight:700;">📉 ขาด (${variance})</span>`;
+        statusBadge = `<span style="color:var(--danger); font-weight:700;">⬇️ ขาด (${variance})</span>`;
       }
     }
 
@@ -876,7 +1113,7 @@ function renderDashboard() {
       
       <td><strong style="color:var(--primary-hover); font-size:14.5px;">${isActiveCounted ? netCount : '-'}</strong></td>
       <td style="font-weight:700;">${isActiveCounted ? (variance > 0 ? `+${variance}` : variance) : '-'}</td>
-      <td>${isActiveCounted ? `฿${monetaryDiff.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '-'}</td>
+      <td style="text-align: right;">${isActiveCounted ? `${monetaryDiff.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿` : '-'}</td>
       <td>${statusBadge}</td>
     `;
 
@@ -905,7 +1142,7 @@ function renderDashboard() {
         <td style="font-weight:700;">${hasR2 ? sumR2 : '-'}</td>
         <td><strong>${hasNet ? sumNet : '-'}</strong></td>
         <td style="font-weight:700; color:${sumVar === 0 ? 'var(--text-main)' : (sumVar > 0 ? 'var(--warning)' : 'var(--danger)')}">${sumVar > 0 ? `+${sumVar}` : sumVar}</td>
-        <td style="font-weight:700; color:${sumValVar === 0 ? 'var(--text-main)' : (sumValVar > 0 ? 'var(--warning)' : 'var(--danger)')}">฿${sumValVar.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+        <td style="text-align: right; font-weight:700; color:${sumValVar === 0 ? 'var(--text-main)' : (sumValVar > 0 ? 'var(--warning)' : 'var(--danger)')}">${sumValVar.toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ฿</td>
         <td></td>
       `;
       reportFoot.appendChild(footTr);
@@ -1079,6 +1316,59 @@ function handleExcelImport(event) {
   reader.readAsArrayBuffer(file);
 }
 
+// Excel Barcode Import parsing using SheetJS
+function handleBarcodeExcelImport(event) {
+  const files = event.target.files;
+  if (!files || files.length === 0) return;
+
+  const file = files[0];
+  const reader = new FileReader();
+
+  reader.onload = (e) => {
+    try {
+      const data = new Uint8Array(e.target.result);
+      const workbook = XLSX.read(data, { type: 'array' });
+
+      // Parse first sheet
+      const firstSheetName = workbook.SheetNames[0];
+      const worksheet = workbook.Sheets[firstSheetName];
+      const jsonRaw = XLSX.utils.sheet_to_json(worksheet);
+
+      if (jsonRaw.length === 0) {
+        alert("⚠️ ไฟล์ Excel ว่างเปล่า หรือไม่ถูกต้อง");
+        return;
+      }
+
+      // Send raw records to server api
+      fetch('/api/barcodes/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: currentUser,
+          barcodes: jsonRaw
+        })
+      })
+        .then(res => res.json())
+        .then(resData => {
+          if (resData.error) {
+            alert("⚠️ นำเข้าไฟล์บาร์โค้ดล้มเหลว: " + resData.error);
+          } else {
+            alert(`🟢 นำเข้าข้อมูลบาร์โค้ดสำเร็จจำนวน ${resData.count} รายการ เรียบร้อยแล้ว!`);
+            document.getElementById('barcodeExcelFileInput').value = '';
+            // Refresh data from server to pull latest barcodes list
+            fetchInitialData();
+          }
+        });
+
+    } catch (err) {
+      console.error(err);
+      alert("⚠️ เกิดข้อผิดพลาดในการวิเคราะห์ไฟล์ Excel โปรดตรวจสอบรูปแบบให้ถูกต้อง");
+    }
+  };
+
+  reader.readAsArrayBuffer(file);
+}
+
 // Excel export generator using SheetJS in browser
 function exportToExcel() {
   if (products.length === 0) {
@@ -1111,6 +1401,21 @@ function exportToExcel() {
     const variance = netCount !== null ? netCount - p.systemQty : null;
     const monetaryDiff = variance !== null ? variance * p.averagePrice : null;
 
+    let excessQty = "-";
+    let shortageQty = "-";
+    if (variance !== null) {
+      if (variance > 0) {
+        excessQty = variance;
+        shortageQty = 0;
+      } else if (variance < 0) {
+        excessQty = 0;
+        shortageQty = Math.abs(variance);
+      } else {
+        excessQty = 0;
+        shortageQty = 0;
+      }
+    }
+
     let resultStatus = "ยังไม่ได้นับ";
     if (netCount !== null) {
       if (variance === 0) resultStatus = "ยอดตรง (Matched)";
@@ -1118,10 +1423,16 @@ function exportToExcel() {
       else resultStatus = "ยอดขาด (Shortage)";
     }
 
+    // Determine if this is an excess product (added via "บันทึกสินค้าเกิน")
+    const isExcessProduct = p.productCode && p.productCode.startsWith('EXCESS-');
+    const productType = isExcessProduct ? "สินค้าเกิน (Excess Item)" : "สินค้าปกติ (Normal)";
+    const remark = isExcessProduct ? "บันทึกจากระบบสินค้าเกิน (ไม่มีในระบบเดิม)" : "-";
+
     return {
       "ลำดับ (No)": p.productNo,
       "รหัสสินค้า (Product Code / SKU)": p.productCode,
       "ชื่อสินค้า (Product Name)": p.productName,
+      "ประเภทสินค้า (Type)": productType,
       "สถานที่เก็บ (Location)": p.location,
       "สต๊อกตามระบบ (System Qty)": p.systemQty,
       "หน่วยนับ (Unit)": p.unit,
@@ -1136,9 +1447,11 @@ function exportToExcel() {
       "นับครั้งที่ 2: อักษร (count_a2)": p.count_a2 !== null ? p.count_a2 : "-",
       "ผู้บันทึกรอบ 2 (อักษร)": p.user_a2 || "-",
       "ยอดนับสุทธิ (Net Counted Qty)": netCount !== null ? netCount : "-",
-      "ส่วนต่างสต๊อก (Variance Qty)": variance !== null ? variance : "-",
+      "ผลต่างเกิน (Excess)": excessQty,
+      "ผลต่างขาด (Shortage)": shortageQty,
       "ผลต่างราคา (Value Variance)": monetaryDiff !== null ? monetaryDiff : "-",
-      "สรุปผลการตรวจสอบ (Audit Result)": resultStatus
+      "สรุปผลการตรวจสอบ (Audit Result)": resultStatus,
+      "หมายเหตุ (Remark)": remark
     };
   });
 
@@ -1152,6 +1465,7 @@ function exportToExcel() {
     { wch: 8 },  // No
     { wch: 22 }, // SKU
     { wch: 35 }, // Name
+    { wch: 24 }, // Type
     { wch: 15 }, // Loc
     { wch: 18 }, // Sys Qty
     { wch: 10 }, // Unit
@@ -1166,9 +1480,11 @@ function exportToExcel() {
     { wch: 15 }, // A2 Count
     { wch: 16 }, // A2 User
     { wch: 18 }, // Net Count
-    { wch: 16 }, // Variance Qty
+    { wch: 16 }, // Excess Qty
+    { wch: 16 }, // Shortage Qty
     { wch: 18 }, // Val Variance
-    { wch: 22 }  // Audit Result
+    { wch: 22 }, // Audit Result
+    { wch: 40 }  // Remark
   ];
   worksheet['!cols'] = cols;
 
@@ -1202,7 +1518,19 @@ function openScanner() {
       feedback.textContent = "กล้องพร้อมสแกน! จ่อบาร์โค้ดหน้าสินค้าได้เลย...";
     }).catch(err => {
       console.error("Camera open error:", err);
-      feedback.innerHTML = `<span style="color:var(--danger)">⚠️ เปิดกล้องไม่สำเร็จ: โปรดอนุญาตสิทธิ์การเข้าถึงกล้องถ่ายภาพ</span>`;
+      let errorMsg = `⚠️ เปิดกล้องไม่สำเร็จ: โปรดตรวจสอบการอนุญาตสิทธิ์กล้อง`;
+      if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost') {
+        errorMsg = `⚠️ iOS/Safari บล็อกการเปิดกล้องผ่าน HTTP<br><br>โปรดเข้าใช้งานผ่านลิงก์ความปลอดภัย HTTPS: <br><a href="https://newmedcountstock.pages.dev" style="color:var(--secondary); text-decoration:underline;">https://newmedcountstock.pages.dev</a>`;
+      } else {
+        errorMsg += `<br><br><div style="text-align:left; font-size:12px; line-height:1.6; color:var(--text-muted); padding: 8px; background:#f8fafc; border-radius:6px; border:1px solid var(--border);">
+          <strong>วิธีแก้ไขสิทธิ์กล้องบน iOS (Safari):</strong><br>
+          1. แตะสัญลักษณ์ <strong>aA</strong> (หรือปุ่มการตั้งค่าเว็บ) ที่มุมซ้ายของแถบที่อยู่เว็บ (Address Bar)<br>
+          2. เลือก <strong>Website Settings</strong> (การตั้งค่าเว็บไซต์)<br>
+          3. ตรงหัวข้อ <strong>Camera</strong> (กล้อง) เลือกให้เป็น <strong>Allow</strong> (อนุญาต)<br>
+          4. หากเปิดในแอปอื่น (เช่น LINE, Facebook) โปรดแตะแชร์แล้วเลือก <strong>"เปิดในเบราว์เซอร์หลัก Safari" (Open in Safari)</strong>
+        </div>`;
+      }
+      feedback.innerHTML = `<span style="color:var(--danger)">${errorMsg}</span>`;
     });
   } catch (e) {
     console.error(e);
@@ -1226,20 +1554,26 @@ function closeScanner() {
 
 function onScanSuccess(decodedText, decodedResult) {
   const feedback = document.getElementById('scannerFeedback');
-  const skuQuery = decodedText.trim();
+  const scannedVal = decodedText.trim();
 
-  feedback.innerHTML = `<span style="color:var(--success)">🎯 สแกนสำเร็จ: ${skuQuery}</span>`;
-  playScanSound(true);
-
+  // Lookup in barcodes mapping to verify product exists
+  const barcodeMap = barcodes.find(b => b.barcode && String(b.barcode).trim().toLowerCase() === scannedVal.toLowerCase());
+  const resolvedSku = barcodeMap ? barcodeMap.productCode : scannedVal;
+  
   // Search product in database matching SKU
-  const matched = products.find(p => p.productCode.toLowerCase() === skuQuery.toLowerCase());
+  const matched = products.find(p => p.productCode.toLowerCase() === resolvedSku.toLowerCase());
 
   if (matched) {
+    feedback.innerHTML = `<span style="color:var(--success)">🎯 สแกนสำเร็จ: ${scannedVal}</span>`;
+    if (barcodeMap) {
+      feedback.innerHTML += `<br><span style="color:var(--secondary)">SKU: ${matched.productCode}</span>`;
+    }
     feedback.innerHTML += `<br><span style="color:var(--success)">พบสินค้า: ${matched.productName}</span>`;
+    playScanSound(true);
 
-    // Clear normal searching input
-    document.getElementById('skuSearchField').value = matched.productCode;
-    searchQuery = matched.productCode.toLowerCase();
+    // Put scanned barcode into the search input
+    document.getElementById('skuSearchField').value = scannedVal;
+    searchQuery = scannedVal.toLowerCase();
 
     // Turn off filters so we display search overrides
     selectedFilterValue = "";
@@ -1259,7 +1593,7 @@ function onScanSuccess(decodedText, decodedResult) {
 
     }, 1200);
   } else {
-    feedback.innerHTML += `<br><span style="color:var(--danger)">❌ ไม่พบสินค้ารหัส ${skuQuery} ในระบบ</span>`;
+    feedback.innerHTML = `<span style="color:var(--danger)">❌ ไม่พบสินค้ารหัส/บาร์โค้ด ${scannedVal} ในระบบ</span>`;
     playScanSound(false);
   }
 }
@@ -1422,4 +1756,46 @@ function resetUserForm() {
   document.getElementById('cancelUserEditBtn').style.display = 'none';
 
   toggleManageRolePin();
+}
+
+// Theme Toggle Function
+function toggleTheme() {
+  const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+  const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', newTheme);
+  localStorage.setItem('newmed_theme', newTheme);
+}
+
+// Update Unsaved Changes Floating Banner
+function updateUnsavedBanner() {
+  const banner = document.getElementById('unsavedBanner');
+  if (!banner) return;
+
+  if (dirtyProductNos.size === 0) {
+    banner.style.display = 'none';
+    return;
+  }
+
+  const activeRound = settings.activeRound;
+  const isRound1 = activeRound === 1;
+  const targetField = isRound1
+    ? (filterMode === 'location' ? 'count_l1' : 'count_a1')
+    : (filterMode === 'location' ? 'count_l2' : 'count_a2');
+
+  let totalQty = 0;
+  dirtyProductNos.forEach(productNo => {
+    const prod = products.find(p => p.productNo === productNo);
+    if (prod && prod[targetField] !== null && prod[targetField] !== undefined) {
+      totalQty += Number(prod[targetField]);
+    }
+  });
+
+  const countItems = dirtyProductNos.size;
+  const bannerText = `รายการที่ยังไม่ได้บันทึก ${countItems} รายการ จำนวนที่นับ ${totalQty} จำนวน`;
+  
+  const textEl = document.getElementById('unsavedBannerText');
+  if (textEl) {
+    textEl.textContent = bannerText;
+  }
+  banner.style.display = 'flex';
 }

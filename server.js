@@ -4,7 +4,6 @@ import { WebSocketServer } from 'ws';
 import path from 'path';
 import fs from 'fs';
 import { readDB, writeDB, logAction } from './db.js';
-import { readCarparkDB, writeCarparkDB, logCarparkAction, bumpCarparkSyncVersion } from './trrp_db.js';
 
 const app = express();
 const server = createServer(app);
@@ -18,7 +17,19 @@ app.use(express.static('public'));
 // REST APIs
 app.get('/api/data', (req, res) => {
   const db = readDB();
-  res.json(db);
+  res.json({
+    products: db.products,
+    users: db.users,
+    settings: db.settings,
+    logs: db.logs,
+    barcodes: db.barcodes || []
+  });
+});
+
+// Short Polling Sync Version Endpoint (used by app.js every 3s)
+let syncVersion = 0;
+app.get('/api/updates', (req, res) => {
+  res.json({ version: syncVersion });
 });
 
 app.post('/api/products/update', (req, res) => {
@@ -68,6 +79,7 @@ app.post('/api/products/update', (req, res) => {
     : `ยกเลิกการนับสินค้า SKU ${product.productCode} (${field})`;
     
   const log = logAction(username, actionText);
+  syncVersion++;
   writeDB(db);
 
   // Broadcast to all clients
@@ -78,6 +90,121 @@ app.post('/api/products/update', (req, res) => {
   });
 
   res.json({ success: true, product, log });
+});
+
+app.post('/api/products/add-excess', (req, res) => {
+  const { productName, location, unit, countVal, username } = req.body;
+  if (!productName || !location || !unit || countVal === undefined || !username) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const db = readDB();
+  const activeRound = db.settings.activeRound;
+  const isLocked = activeRound === 1 ? db.settings.round1Locked : db.settings.round2Locked;
+  if (isLocked) {
+    return res.status(403).json({ error: `รอบการนับที่ ${activeRound} ถูกล็อกแล้ว` });
+  }
+
+  const newProductNo = db.products.length > 0 ? Math.max(...db.products.map(p => p.productNo)) + 1 : 1;
+  const productCode = `EXCESS-${Date.now()}`;
+
+  const targetField = activeRound === 1 ? 'count_a1' : 'count_a2';
+  const prefix = targetField.substring(6); // "a1" or "a2"
+  const userField = `user_${prefix}`;
+  const dateField = `datetime_${prefix}`;
+
+  const newProduct = {
+    productNo: newProductNo,
+    productCode: productCode,
+    productName: productName,
+    location: location,
+    systemQty: 0,
+    unit: unit,
+    averagePrice: 0,
+    totalAmount: 0,
+    count_l1: null, user_l1: null, datetime_l1: null,
+    count_a1: null, user_a1: null, datetime_a1: null,
+    count_l2: null, user_l2: null, datetime_l2: null,
+    count_a2: null, user_a2: null, datetime_a2: null
+  };
+
+  newProduct[targetField] = Number(countVal);
+  newProduct[userField] = username;
+  newProduct[dateField] = new Date().toISOString();
+
+  db.products.push(newProduct);
+  
+  const actionText = `บันทึกสินค้าเกินชื่อ "${productName}" (SKU: ${productCode}) ที่ Location ${location} จำนวน ${countVal} ${unit}`;
+  const log = logAction(username, actionText);
+  syncVersion++;
+  writeDB(db);
+
+  broadcast({
+    type: "database_reset",
+    products: db.products,
+    log
+  });
+
+  res.json({ success: true, product: newProduct, log });
+});
+
+app.post('/api/products/bulk-update', (req, res) => {
+  const { updates, username } = req.body;
+  if (!updates || !Array.isArray(updates) || !username) {
+    return res.status(400).json({ error: "Missing required fields" });
+  }
+
+  const db = readDB();
+  let updatedCount = 0;
+  const logDetails = [];
+
+  for (const update of updates) {
+    const { productNo, field, value } = update;
+    const productIndex = db.products.findIndex(p => p.productNo === Number(productNo));
+    if (productIndex !== -1) {
+      const product = db.products[productIndex];
+      
+      const isRound2 = field.endsWith('_l2') || field.endsWith('_a2');
+      if (isRound2 && db.settings.round2Locked) continue;
+      if (!isRound2 && db.settings.round1Locked) continue;
+
+      const numValue = value === "" || value === null ? null : Number(value);
+      product[field] = numValue;
+
+      const prefix = field.substring(6);
+      const userField = `user_${prefix}`;
+      const dateField = `datetime_${prefix}`;
+
+      if (numValue !== null) {
+        product[userField] = username;
+        product[dateField] = new Date().toISOString();
+      } else {
+        product[userField] = null;
+        product[dateField] = null;
+      }
+
+      db.products[productIndex] = product;
+      updatedCount++;
+      logDetails.push(`${product.productCode} (${field}) = ${numValue !== null ? numValue : 'ยกเลิก'}`);
+    }
+  }
+
+  if (updatedCount > 0) {
+    const actionText = `บันทึกข้อมูลการนับสต๊อกแบบกลุ่ม ${updatedCount} รายการ: ` + logDetails.slice(0, 5).join(', ') + (logDetails.length > 5 ? '...' : '');
+    const log = logAction(username, actionText);
+    syncVersion++;
+    writeDB(db);
+
+    broadcast({
+      type: "database_reset",
+      products: db.products,
+      log
+    });
+
+    res.json({ success: true, count: updatedCount, log });
+  } else {
+    res.json({ success: true, count: 0 });
+  }
 });
 
 app.post('/api/settings/update', (req, res) => {
@@ -196,6 +323,36 @@ app.post('/api/reset', (req, res) => {
   res.json({ success: true });
 });
 
+app.post('/api/barcodes/import', (req, res) => {
+  const { barcodes, username } = req.body;
+  if (!barcodes || !Array.isArray(barcodes) || !username) {
+    return res.status(400).json({ error: "Invalid barcode list or missing username" });
+  }
+
+  const db = readDB();
+  
+  // Map imported barcodes to standard format
+  const mappedBarcodes = barcodes.map(b => {
+    return {
+      productCode: String(b.productCode || b['SKU Code'] || b['skuCode'] || b['SKU'] || b['รหัสสินค้า'] || ''),
+      barcode: String(b.barcode || b['Barcode'] || b['บาร์โค้ด'] || '')
+    };
+  }).filter(b => b.productCode && b.barcode);
+
+  db.barcodes = mappedBarcodes;
+  
+  const log = logAction(username, `นำเข้าข้อมูลบาร์โค้ดใหม่จำนวน ${mappedBarcodes.length} รายการ จาก Excel`);
+  writeDB(db);
+
+  broadcast({
+    type: "barcodes_updated",
+    barcodes: db.barcodes,
+    log
+  });
+
+  res.json({ success: true, count: mappedBarcodes.length, log });
+});
+
 app.post('/api/users/save', (req, res) => {
   const { id, username, role, pin, adminUsername } = req.body;
   if (!username || !role || !adminUsername) {
@@ -294,251 +451,6 @@ app.post('/api/users/delete', (req, res) => {
   res.json({ success: true, log });
 });
 
-// TRRP Carpark APIs
-app.get('/api/carpark/data', (req, res) => {
-  const db = readCarparkDB();
-  res.json(db);
-});
-
-app.post('/api/carpark/users/save', (req, res) => {
-  const { id, username, role, pin, adminUsername } = req.body;
-  if (!username || !role || !adminUsername) {
-    return res.status(400).json({ error: "Missing required fields" });
-  }
-
-  const db = readCarparkDB();
-  
-  // Check if username already exists for other users
-  const lowercaseUsername = username.trim().toLowerCase();
-  const duplicate = db.users.find(u => u.username.toLowerCase() === lowercaseUsername && u.id !== Number(id));
-  if (duplicate) {
-    return res.status(400).json({ error: "ชื่อผู้ใช้งานนี้มีอยู่ในระบบแล้ว" });
-  }
-
-  if (!pin || String(pin).trim() === "") {
-    return res.status(400).json({ error: "กรุณาระบุรหัสผ่าน" });
-  }
-
-  const pinVal = String(pin).trim();
-  let user;
-  let actionText = "";
-
-  if (id) {
-    // Edit User
-    const userIndex = db.users.findIndex(u => u.id === Number(id));
-    if (userIndex === -1) {
-      return res.status(404).json({ error: "ไม่พบผู้ใช้งานนี้" });
-    }
-    user = db.users[userIndex];
-    user.username = username.trim();
-    user.role = role;
-    user.pin = pinVal;
-    
-    db.users[userIndex] = user;
-    actionText = `แก้ไขข้อมูลผู้ใช้งาน: ${username} (Role: ${role})`;
-  } else {
-    // Add User
-    const newId = db.users.length > 0 ? Math.max(...db.users.map(u => u.id)) + 1 : 1;
-    user = {
-      id: newId,
-      username: username.trim(),
-      role: role,
-      pin: pinVal
-    };
-    
-    db.users.push(user);
-    actionText = `เพิ่มผู้ใช้งานใหม่: ${username} (Role: ${role})`;
-  }
-
-  const log = logCarparkAction(adminUsername, actionText);
-  bumpCarparkSyncVersion();
-  writeCarparkDB(db);
-
-  res.json({ success: true, user, log });
-});
-
-app.post('/api/carpark/users/delete', (req, res) => {
-  const { id, adminUsername } = req.body;
-  if (!id || !adminUsername) {
-    return res.status(400).json({ error: "Missing id or adminUsername" });
-  }
-
-  const db = readCarparkDB();
-  const userIndex = db.users.findIndex(u => u.id === Number(id));
-  if (userIndex === -1) {
-    return res.status(404).json({ error: "ไม่พบผู้ใช้งานนี้" });
-  }
-
-  const deletedUser = db.users[userIndex];
-  
-  // Prevent deleting the last admin
-  if (deletedUser.role === 'admin') {
-    const adminCount = db.users.filter(u => u.role === 'admin').length;
-    if (adminCount <= 1) {
-      return res.status(400).json({ error: "ไม่สามารถลบ Admin คนสุดท้ายของระบบได้" });
-    }
-  }
-
-  db.users.splice(userIndex, 1);
-  
-  const log = logCarparkAction(adminUsername, `ลบผู้ใช้งาน: ${deletedUser.username}`);
-  bumpCarparkSyncVersion();
-  writeCarparkDB(db);
-
-  res.json({ success: true, log });
-});
-
-app.post('/api/carpark/monthly/save', (req, res) => {
-  const { id, plate, owner, company, expMonth, isExecutive, adminUsername } = req.body;
-  if (!plate || !owner || !company || !expMonth || adminUsername === undefined) {
-    return res.status(400).json({ error: "Missing required fields" });
-  }
-
-  const db = readCarparkDB();
-  const duplicate = db.monthlyVehicles.find(mv => mv.plate.toLowerCase() === plate.trim().toLowerCase() && mv.id !== Number(id));
-  if (duplicate) {
-    return res.status(400).json({ error: "ทะเบียนรถนี้ได้รับการลงทะเบียนรายเดือนไว้ในระบบแล้ว" });
-  }
-
-  let vehicle;
-  let actionText = "";
-
-  if (id) {
-    const idx = db.monthlyVehicles.findIndex(mv => mv.id === Number(id));
-    if (idx === -1) {
-      return res.status(404).json({ error: "ไม่พบข้อมูลสมาชิกรายเดือนนี้" });
-    }
-    vehicle = db.monthlyVehicles[idx];
-    vehicle.plate = plate.trim();
-    vehicle.owner = owner.trim();
-    vehicle.company = company.trim();
-    vehicle.expMonth = expMonth;
-    vehicle.isExecutive = !!isExecutive;
-    
-    db.monthlyVehicles[idx] = vehicle;
-    actionText = `แก้ไขข้อมูลสิทธิ์สมาชิกรายเดือน: ${plate} (เจ้าของ: ${owner})`;
-  } else {
-    const newId = db.monthlyVehicles.length > 0 ? Math.max(...db.monthlyVehicles.map(m => m.id)) + 1 : 1;
-    vehicle = {
-      id: newId,
-      plate: plate.trim(),
-      owner: owner.trim(),
-      company: company.trim(),
-      expMonth,
-      isExecutive: !!isExecutive
-    };
-    db.monthlyVehicles.push(vehicle);
-    actionText = `ลงทะเบียนสมาชิกรายเดือนใหม่: ${plate} (เจ้าของ: ${owner})`;
-  }
-
-  const log = logCarparkAction(adminUsername, actionText);
-  bumpCarparkSyncVersion();
-  writeCarparkDB(db);
-
-  res.json({ success: true, vehicle, log });
-});
-
-app.post('/api/carpark/monthly/delete', (req, res) => {
-  const { id, adminUsername } = req.body;
-  if (!id || adminUsername === undefined) {
-    return res.status(400).json({ error: "Missing id or adminUsername" });
-  }
-
-  const db = readCarparkDB();
-  const idx = db.monthlyVehicles.findIndex(mv => mv.id === Number(id));
-  if (idx === -1) {
-    return res.status(404).json({ error: "ไม่พบข้อมูลสมาชิกรายเดือนนี้" });
-  }
-
-  const deleted = db.monthlyVehicles[idx];
-  db.monthlyVehicles.splice(idx, 1);
-
-  const log = logCarparkAction(adminUsername, `ลบสิทธิ์สมาชิกรายเดือน: ${deleted.plate} (เจ้าของ: ${deleted.owner})`);
-  bumpCarparkSyncVersion();
-  writeCarparkDB(db);
-
-  res.json({ success: true, log });
-});
-
-app.post('/api/carpark/parking/save', (req, res) => {
-  const { id, plate, timeIn, timeOut, createdBy, updatedBy, status, amount, coupons } = req.body;
-  if (!plate || !timeIn || !status || createdBy === undefined) {
-    return res.status(400).json({ error: "Missing required fields" });
-  }
-
-  const db = readCarparkDB();
-  let logRecord;
-  let actionText = "";
-
-  if (id) {
-    const idx = db.parkingLogs.findIndex(l => l.id === Number(id));
-    if (idx === -1) {
-      return res.status(404).json({ error: "ไม่พบข้อมูลรายการจอดรถนี้" });
-    }
-    logRecord = db.parkingLogs[idx];
-    logRecord.plate = plate.trim();
-    logRecord.timeIn = timeIn;
-    logRecord.timeOut = timeOut || null;
-    logRecord.status = status;
-    logRecord.amount = Number(amount || 0);
-    logRecord.coupons = Number(coupons || 0);
-    if (updatedBy) {
-      logRecord.updatedBy = updatedBy;
-      logRecord.updatedAt = new Date().toISOString();
-    }
-    
-    db.parkingLogs[idx] = logRecord;
-    actionText = status === 'checked_out'
-      ? `บันทึกรถออก: ${plate} (ยอดชำระ: ฿${amount})`
-      : `แก้ไขประวัติจอดรถ: ${plate}`;
-  } else {
-    const newId = db.parkingLogs.length > 0 ? Math.max(...db.parkingLogs.map(l => l.id)) + 1 : 10001;
-    logRecord = {
-      id: newId,
-      plate: plate.trim(),
-      timeIn,
-      timeOut: timeOut || null,
-      createdBy,
-      createdAt: new Date().toISOString(),
-      updatedBy: null,
-      updatedAt: null,
-      status,
-      amount: Number(amount || 0),
-      coupons: Number(coupons || 0)
-    };
-    db.parkingLogs.push(logRecord);
-    actionText = `บันทึกรถเข้า: ${plate}`;
-  }
-
-  const log = logCarparkAction(updatedBy || createdBy, actionText);
-  bumpCarparkSyncVersion();
-  writeCarparkDB(db);
-
-  res.json({ success: true, logRecord, log });
-});
-
-app.post('/api/carpark/parking/delete', (req, res) => {
-  const { id, adminUsername } = req.body;
-  if (!id || adminUsername === undefined) {
-    return res.status(400).json({ error: "Missing id or adminUsername" });
-  }
-
-  const db = readCarparkDB();
-  const idx = db.parkingLogs.findIndex(l => l.id === Number(id));
-  if (idx === -1) {
-    return res.status(404).json({ error: "ไม่พบข้อมูลรายการจอดรถนี้" });
-  }
-
-  const deleted = db.parkingLogs[idx];
-  db.parkingLogs.splice(idx, 1);
-
-  const log = logCarparkAction(adminUsername, `ลบรายการจอดรถ: ${deleted.plate}`);
-  bumpCarparkSyncVersion();
-  writeCarparkDB(db);
-
-  res.json({ success: true, log });
-});
-
 // WebSocket Server Handler
 wss.on('connection', (ws) => {
   console.log('Client connected to WebSocket');
@@ -550,9 +462,7 @@ wss.on('connection', (ws) => {
     products: db.products,
     users: db.users,
     settings: db.settings,
-    logs: db.logs,
-    monthlyVehicles: db.monthlyVehicles,
-    parkingLogs: db.parkingLogs
+    logs: db.logs
   }));
 
   ws.on('message', (message) => {

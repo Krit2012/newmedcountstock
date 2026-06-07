@@ -11,17 +11,36 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <!-- HTML5 QR Code Scanner for Mobile Camera Scanning -->
   <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script>
+    (function() {
+      const savedTheme = localStorage.getItem('newmed_theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = savedTheme || (prefersDark ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+    })();
+  </script>
 </head>
 <body>
 
   <!-- 1. LOGIN SCREEN -->
   <div id="loginScreen" class="login-screen">
-    <div class="login-card">
+    <div class="login-card" style="position: relative;">
+      <!-- Theme Toggle inside Login Card -->
+      <button id="themeToggleBtnLogin" class="theme-toggle-btn-header" style="position: absolute; top: 16px; right: 16px;" aria-label="Toggle dark/light theme" onclick="toggleTheme()">
+        <!-- Sun Icon (visible in dark theme) -->
+        <svg class="sun-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l.707.707M12 8a4 4 0 100 8 4 4 0 000-8z"></path>
+        </svg>
+        <!-- Moon Icon (visible in light theme) -->
+        <svg class="moon-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+        </svg>
+      </button>
       <div class="login-logo">
         <img src="logo.jpg" alt="NewMed Logo" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 12px; box-shadow: var(--shadow-md);">
         <h1>NewMed Stock Count</h1>
         <p>ระบบนับสต๊อกสินค้าคลังยาแบบเรียลไทม์</p>
-        <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: 6px;">เวอร์ชัน: v1.4.1 (ล่าสุด)</span>
+        <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: 6px;">เวอร์ชัน: v1.5.9 (ล่าสุด)</span>
       </div>
       
       <form id="loginForm" onsubmit="event.preventDefault();">
@@ -48,13 +67,24 @@
           <img src="logo.jpg" alt="NewMed Logo" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;">
           <div>
             <span class="brand-title" style="display: block;">NewMed Stock Count</span>
-            <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: -2px;">เวอร์ชัน: v1.4.1</span>
+            <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: -2px;">เวอร์ชัน: v1.5.9</span>
           </div>
         </div>
         
         <div class="user-info">
           <span id="headerUserDisplay" class="stamp-user">พนักงาน: </span>
           <span id="headerRoleBadge" class="user-badge">User</span>
+          <!-- Theme Toggle Button in Header -->
+          <button id="themeToggleBtnHeader" class="theme-toggle-btn-header" aria-label="Toggle dark/light theme" onclick="toggleTheme()">
+            <!-- Sun Icon (visible in dark theme) -->
+            <svg class="sun-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-12.728l.707.707m12.728 12.728l.707.707M12 8a4 4 0 100 8 4 4 0 000-8z"></path>
+            </svg>
+            <!-- Moon Icon (visible in light theme) -->
+            <svg class="moon-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
+            </svg>
+          </button>
           <button id="logoutBtn" class="btn-logout" onclick="logout()">ออกจากระบบ</button>
         </div>
       </header>
@@ -89,11 +119,24 @@
             <svg class="search-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
             </svg>
-            <input type="text" id="skuSearchField" class="input-field search-field" placeholder="ค้นหาตามรหัสสินค้า (SKU) หรือชื่อสินค้า..." oninput="handleSearch()">
+            <input type="text" id="skuSearchField" class="input-field search-field" placeholder="ค้นหาตามรหัสสินค้า,ชื่อสินค้า หรือ บาร์โค๊ด" oninput="handleSearch()">
           </div>
-          <button class="btn btn-outline" onclick="openScanner()">
+        </div>
+
+        <!-- Action Buttons Grid: สแกนกล้อง, บันทึกสินค้าเกิน, Refresh, Save -->
+        <div class="stock-action-grid">
+          <button id="btnScanCamera" class="stock-action-btn scan-btn" onclick="openScanner()">
             <svg style="width: 18px; height:18px; fill:currentColor" viewBox="0 0 24 24"><path d="M4 4h7V2H4c-1.1 0-2 .9-2 2v7h2V4zm6 9l-4 4h3v5h2v-5h3l-4-4zM20 2h-7v2h7v7h2V4c0-1.1-.9-2-2-2zm0 18h-7v2h7c1.1 0 2-.9 2-2v-7h-2v7zM4 13H2v7c0 1.1.9 2 2 2h7v-2H4v-7z"/></svg>
-            สแกนกล้อง
+            📷 สแกนกล้อง
+          </button>
+          <button id="btnExcessStock" class="stock-action-btn excess-btn" onclick="openExcessModal()">
+            ➕ บันทึกสินค้าเกิน
+          </button>
+          <button id="btnRefreshStock" class="stock-action-btn refresh-btn" onclick="manualRefreshStock()">
+            🔄 Refresh
+          </button>
+          <button id="btnSaveStock" class="stock-action-btn save-btn" onclick="saveAllCounts()">
+            💾 Save
           </button>
         </div>
 
@@ -209,7 +252,7 @@
                   <th colspan="3" style="text-align: center; background-color: var(--secondary-light); border-bottom: 1px solid var(--border)">นับครั้งที่ 2 (Round 2)</th>
                   <th rowspan="2">ยอดนับสุทธิ</th>
                   <th rowspan="2">ส่วนต่าง Qty</th>
-                  <th rowspan="2">ผลต่าง (บาท)</th>
+                  <th rowspan="2" style="text-align: right;">ผลต่าง (บาท)</th>
                   <th rowspan="2">สถานะผล</th>
                 </tr>
                 <tr>
@@ -298,6 +341,20 @@
               <button class="btn btn-danger" onclick="triggerSystemReset()" style="justify-content: center; height: 46px;">
                 🔄 ล้าง/กู้ข้อมูลใหม่
               </button>
+            </div>
+          </div>
+
+          <!-- Excel Barcode File Import -->
+          <div class="panel-card" style="margin-top: 20px;">
+            <div class="panel-title">📂 นำเข้าข้อมูลบาร์โค้ดสินค้า (Excel - Barcode Import)</div>
+            
+            <div id="barcodeDropZone" class="upload-zone" onclick="document.getElementById('barcodeExcelFileInput').click()">
+              <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+              </svg>
+              <p>ลากและวางไฟล์ Excel (.xlsx) ที่นี่ หรือ <strong>คลิกเพื่อเลือกไฟล์</strong></p>
+              <span style="font-size:11px; color:var(--text-muted);">โครงสร้างหัวตาราง (Headers): SKU Code, Barcode</span>
+              <input type="file" id="barcodeExcelFileInput" style="display: none;" accept=".xlsx, .xls" onchange="handleBarcodeExcelImport(event)">
             </div>
           </div>
 
@@ -394,6 +451,54 @@
       <div id="reader"></div>
       <div id="scannerFeedback" style="margin-top: 10px; font-size:13px; font-weight:600; text-align:center; color: var(--secondary);"></div>
     </div>
+  </div>
+
+  <!-- FLOATING EXCESS PRODUCT PORTAL -->
+  <div id="excessProductModal" class="scanner-container">
+    <div class="scanner-box" style="max-width: 450px;">
+      <button class="scanner-close" onclick="closeExcessModal()">✕</button>
+      <h3 style="margin-bottom: 15px; font-weight:700; display: flex; align-items: center; gap: 8px;">
+        ➕ บันทึกสินค้าเกิน (Add Excess Product)
+      </h3>
+      <p style="font-size:12.5px; color:var(--text-muted); margin-bottom: 15px;">กรอกรายละเอียดของสินค้าเกินที่พบนอกระบบ</p>
+      <form id="excessProductForm" onsubmit="event.preventDefault(); handleAddExcessSubmit();">
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="excessProductName" style="font-weight: 600;">ชื่อสินค้า:</label>
+          <input type="text" id="excessProductName" class="input-field" placeholder="ระบุชื่อสินค้าเกิน..." required>
+        </div>
+        
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="excessLocation" style="font-weight: 600;">Location (สถานที่เก็บ):</label>
+          <input type="text" id="excessLocation" class="input-field" placeholder="ระบุ Location (เช่น Zone-A1)..." required>
+        </div>
+        
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="excessUnit" style="font-weight: 600;">หน่วยนับ:</label>
+          <input type="text" id="excessUnit" class="input-field" placeholder="ระบุหน่วย (เช่น Box, Bottle, Piece)..." required>
+        </div>
+        
+        <div class="form-group" style="margin-bottom: 15px;">
+          <label for="excessCountVal" style="font-weight: 600;" id="excessCountLabel">จำนวนที่นับได้:</label>
+          <input type="number" id="excessCountVal" class="input-field" placeholder="ระบุจำนวนที่นับได้..." min="1" required inputmode="numeric">
+        </div>
+        
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+          <button type="submit" class="btn btn-secondary" style="flex: 1; justify-content: center; height: 42px;">💾 บันทึกสินค้าเกิน</button>
+          <button type="button" class="btn btn-outline" onclick="closeExcessModal()" style="height: 42px;">ยกเลิก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Unsaved Changes Floating Banner -->
+  <div id="unsavedBanner" class="unsaved-banner" style="display: none;">
+    <div class="unsaved-banner-content">
+      <svg class="warning-icon" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+        <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"></path>
+      </svg>
+      <span id="unsavedBannerText">รายการที่ยังไม่ได้บันทึก 0 รายการ จำนวนที่นับ 0 จำนวน</span>
+    </div>
+    <button class="btn-save-inline" onclick="saveAllCounts()">💾 บันทึก</button>
   </div>
 
   <!-- Client-side Javascript application logic -->

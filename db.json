@@ -9,15 +9,15 @@
       "unit": "กล่อง",
       "averagePrice": 49.5,
       "totalAmount": 198,
-      "count_l1": null,
-      "user_l1": null,
-      "datetime_l1": null,
+      "count_l1": 5,
+      "user_l1": "be",
+      "datetime_l1": "2026-06-03T10:33:47.533Z",
       "count_a1": null,
       "user_a1": null,
       "datetime_a1": null,
-      "count_l2": null,
-      "user_l2": null,
-      "datetime_l2": null,
+      "count_l2": 25,
+      "user_l2": "admin",
+      "datetime_l2": "2026-06-05T14:55:32.797Z",
       "count_a2": null,
       "user_a2": null,
       "datetime_a2": null
@@ -37,9 +37,9 @@
       "count_a1": null,
       "user_a1": null,
       "datetime_a1": null,
-      "count_l2": null,
-      "user_l2": null,
-      "datetime_l2": null,
+      "count_l2": 50,
+      "user_l2": "admin",
+      "datetime_l2": "2026-06-05T14:55:32.797Z",
       "count_a2": null,
       "user_a2": null,
       "datetime_a2": null
@@ -625,9 +625,9 @@
       "unit": "ขวด",
       "averagePrice": 35.5,
       "totalAmount": 1065,
-      "count_l1": null,
-      "user_l1": null,
-      "datetime_l1": null,
+      "count_l1": 36,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-03T09:58:40.533Z",
       "count_a1": null,
       "user_a1": null,
       "datetime_a1": null,
@@ -823,9 +823,9 @@
       "unit": "ขวด",
       "averagePrice": 39.5834,
       "totalAmount": 1385.419,
-      "count_l1": null,
-      "user_l1": null,
-      "datetime_l1": null,
+      "count_l1": 3,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-03T09:50:11.188Z",
       "count_a1": null,
       "user_a1": null,
       "datetime_a1": null,
@@ -2177,6 +2177,50 @@
       "count_a2": null,
       "user_a2": null,
       "datetime_a2": null
+    },
+    {
+      "productNo": 100,
+      "productCode": "EXCESS-1780671310428",
+      "productName": "Test Gargle Medicine",
+      "location": "Zone-A1",
+      "systemQty": 0,
+      "unit": "Bottle",
+      "averagePrice": 0,
+      "totalAmount": 0,
+      "count_l1": null,
+      "user_l1": null,
+      "datetime_l1": null,
+      "count_a1": null,
+      "user_a1": null,
+      "datetime_a1": null,
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 15,
+      "user_a2": "admin",
+      "datetime_a2": "2026-06-05T14:55:10.428Z"
+    },
+    {
+      "productNo": 101,
+      "productCode": "EXCESS-1780671332795",
+      "productName": "Test Gargle Medicine",
+      "location": "Zone-A1",
+      "systemQty": 0,
+      "unit": "Bottle",
+      "averagePrice": 0,
+      "totalAmount": 0,
+      "count_l1": null,
+      "user_l1": null,
+      "datetime_l1": null,
+      "count_a1": null,
+      "user_a1": null,
+      "datetime_a1": null,
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 15,
+      "user_a2": "admin",
+      "datetime_a2": "2026-06-05T14:55:32.795Z"
     }
   ],
   "users": [
@@ -2197,12 +2241,18 @@
       "username": "ping",
       "role": "user",
       "pin": "1234"
+    },
+    {
+      "id": 5,
+      "username": "admin",
+      "role": "admin",
+      "pin": "1234"
     }
   ],
   "settings": {
-    "activeRound": 1,
-    "round1Locked": false,
-    "round2Locked": true
+    "activeRound": 2,
+    "round1Locked": true,
+    "round2Locked": false
   },
   "logs": [
     {
@@ -2269,6 +2319,20 @@
       "status": "parked",
       "amount": 0,
       "coupons": 0
+    }
+  ],
+  "barcodes": [
+    {
+      "productCode": "P-4",
+      "barcode": "8888075079594"
+    },
+    {
+      "productCode": "P-4",
+      "barcode": "8888075078313"
+    },
+    {
+      "productCode": "P-171",
+      "barcode": "8850338009051"
     }
   ]
 }
