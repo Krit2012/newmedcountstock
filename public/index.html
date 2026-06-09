@@ -40,10 +40,17 @@
         <img src="logo.jpg" alt="NewMed Logo" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 12px; box-shadow: var(--shadow-md);">
         <h1>NewMed Stock Count</h1>
         <p>ระบบนับสต๊อกสินค้าคลังยาแบบเรียลไทม์</p>
-        <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: 6px;">เวอร์ชัน: v1.5.9 (ล่าสุด)</span>
+        <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: 6px;">เวอร์ชัน: v1.6.3 (ล่าสุด)</span>
       </div>
       
       <form id="loginForm" onsubmit="event.preventDefault();">
+        <div class="form-group">
+          <select id="loginBookSelect" class="input-field" required>
+            <option value="CW">CW-Normal</option>
+            <option value="CD">CD-Special</option>
+          </select>
+        </div>
+
         <div class="form-group">
           <label for="usernameInput">ชื่อผู้ใช้งาน</label>
           <input type="text" id="usernameInput" class="input-field" placeholder="กรอกชื่อผู้ใช้งาน..." required autocomplete="username">
@@ -66,8 +73,11 @@
         <div class="brand">
           <img src="logo.jpg" alt="NewMed Logo" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;">
           <div>
-            <span class="brand-title" style="display: block;">NewMed Stock Count</span>
-            <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: -2px;">เวอร์ชัน: v1.5.9</span>
+            <div class="brand-title-container">
+              <span class="brand-title">NewMed Stock Count</span>
+              <span id="headerBookDisplay">CW-Normal</span>
+            </div>
+            <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: -2px;">เวอร์ชัน: v1.6.3</span>
           </div>
         </div>
         
@@ -85,7 +95,13 @@
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"></path>
             </svg>
           </button>
-          <button id="logoutBtn" class="btn-logout" onclick="logout()">ออกจากระบบ</button>
+          <button id="logoutBtn" class="btn-logout" onclick="logout()" title="ออกจากระบบ" aria-label="ออกจากระบบ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+              <polyline points="16 17 21 12 16 7"></polyline>
+              <line x1="21" y1="12" x2="9" y2="12"></line>
+            </svg>
+          </button>
         </div>
       </header>
       

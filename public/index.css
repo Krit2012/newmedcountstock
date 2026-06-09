@@ -449,6 +449,20 @@ body {
   font-weight: 700;
 }
 
+.brand-title-container {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+#headerBookDisplay {
+  color: #eab308;
+  font-family: 'Outfit', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  display: inline-block;
+}
+
 .user-info {
   display: flex;
   align-items: center;
@@ -465,20 +479,35 @@ body {
 }
 
 .btn-logout {
-  padding: 8px 14px;
-  background-color: #f1f5f9;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background-color: var(--bg-input);
   border: 1px solid var(--border);
   color: var(--text-muted);
-  border-radius: var(--radius-md);
-  font-size: 13.5px;
-  font-weight: 500;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   transition: all 0.2s ease;
+  flex-shrink: 0;
+  padding: 0;
 }
 
 .btn-logout:hover {
-  background-color: #e2e8f0;
-  color: var(--text-main);
+  background-color: var(--danger-light);
+  border-color: rgba(239, 68, 68, 0.2);
+  color: var(--danger);
+  transform: scale(1.05);
+}
+
+.btn-logout:active {
+  transform: scale(0.95);
+}
+
+.btn-logout svg {
+  width: 20px;
+  height: 20px;
 }
 
 /* Phase Bar */
@@ -1321,6 +1350,16 @@ body {
   .brand {
     justify-content: center;
   }
+
+  .brand-title-container {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  #headerBookDisplay {
+    font-size: 16px;
+  }
   
   .user-info {
     width: 100%;
@@ -1329,10 +1368,6 @@ body {
     gap: 10px;
     border-top: 1px solid var(--border);
     padding-top: 10px;
-  }
-  
-  .btn-logout {
-    margin-left: auto;
   }
   
   /* Navigation Tab adjustments */
@@ -1498,11 +1533,5 @@ body {
   .user-info {
     flex-direction: column;
     align-items: center;
-  }
-  
-  .btn-logout {
-    margin-left: 0;
-    width: 100%;
-    text-align: center;
   }
 }

@@ -13,15 +13,15 @@ INSERT OR IGNORE INTO users (username, role, pin) VALUES ('kim', 'user', '1234')
 INSERT OR IGNORE INTO users (username, role, pin) VALUES ('tester', 'user', '1234');
 
 -- Products
-INSERT OR IGNORE INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount) VALUES
-('MED-0001', 'Paracetamol 500mg (ยาพาราเซตามอล)', 'Zone-A1', 500, 'Box', 120.00, 60000.00),
-('MED-0002', 'Amoxicillin 500mg (ยาอะม็อกซีซิลลิน)', 'Zone-A1', 300, 'Box', 250.00, 75000.00),
-('MED-0003', 'Chlorpheniramine 4mg (ยาแก้แพ้ CPM)', 'Zone-A2', 1000, 'Bottle', 15.00, 15000.00),
-('MED-0004', 'Ibuprofen 400mg (ยาไอบูโพรเฟน)', 'Zone-B1', 200, 'Box', 180.00, 36000.00),
-('MED-0005', 'ORACIN Throat Lozenges (ยาอมโอราซิน)', 'Zone-B2', 800, 'Sachet', 10.00, 8000.00),
-('MED-0006', 'Salbutamol Inhaler (ยาพ่นขยายหลอดลม)', 'Zone-C1', 150, 'Piece', 320.00, 48000.00),
-('MED-0007', 'Gaviscon Suspension (ยาลดกรดกาวิสคอน)', 'Zone-C1', 120, 'Box', 420.00, 50400.00),
-('MED-0008', 'Cetirizine 10mg (ยาเซทิริซีน)', 'Zone-C2', 250, 'Box', 95.00, 23750.00);
+INSERT OR IGNORE INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount, book) VALUES
+('MED-0001', 'Paracetamol 500mg (ยาพาราเซตามอล)', 'Zone-A1', 500, 'Box', 120.00, 60000.00, 'CW'),
+('MED-0002', 'Amoxicillin 500mg (ยาอะม็อกซีซิลลิน)', 'Zone-A1', 300, 'Box', 250.00, 75000.00, 'CW'),
+('MED-0003', 'Chlorpheniramine 4mg (ยาแก้แพ้ CPM)', 'Zone-A2', 1000, 'Bottle', 15.00, 15000.00, 'CW'),
+('MED-0004', 'Ibuprofen 400mg (ยาไอบูโพรเฟน)', 'Zone-B1', 200, 'Box', 180.00, 36000.00, 'CW'),
+('MED-0005', 'ORACIN Throat Lozenges (ยาอมโอราซิน)', 'Zone-B2', 800, 'Sachet', 10.00, 8000.00, 'CW'),
+('MED-0006', 'Salbutamol Inhaler (ยาพ่นขยายหลอดลม)', 'Zone-C1', 150, 'Piece', 320.00, 48000.00, 'CW'),
+('MED-0007', 'Gaviscon Suspension (ยาลดกรดกาวิสคอน)', 'Zone-C1', 120, 'Box', 420.00, 50400.00, 'CW'),
+('MED-0008', 'Cetirizine 10mg (ยาเซทิริซีน)', 'Zone-C2', 250, 'Box', 95.00, 23750.00, 'CW');
 
 -- Example counts to simulate in-progress stock count workflow
 UPDATE products

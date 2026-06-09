@@ -1,6 +1,7 @@
 // State Variables
 let currentUser = "";
 let currentRole = "user";
+let currentBook = "CW";
 let products = [];
 let dirtyProductNos = new Set();
 let settings = {
@@ -49,12 +50,19 @@ function playScanSound(success = true) {
 
 // Check session on page load
 window.addEventListener('DOMContentLoaded', () => {
-  // Always connect WebSocket first so we get the users list immediately!
-  initWebSocket();
-
   // Load saved credentials if any
   const savedUser = localStorage.getItem('newmed_user');
   const savedRole = localStorage.getItem('newmed_role');
+  const savedBook = localStorage.getItem('newmed_book') || 'CW';
+
+  currentBook = savedBook;
+  const loginBookSelect = document.getElementById('loginBookSelect');
+  if (loginBookSelect) {
+    loginBookSelect.value = currentBook;
+  }
+
+  // Always connect WebSocket first so we get the users list immediately!
+  initWebSocket();
 
   if (savedUser && savedRole) {
     currentUser = savedUser;
@@ -126,10 +134,11 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const usernameVal = document.getElementById('usernameInput').value.trim().toLowerCase();
   const pinVal = document.getElementById('pinInput').value.trim();
+  const bookVal = document.getElementById('loginBookSelect').value;
 
   // Always fetch latest users from the database/backend first
   try {
-    const response = await fetch('/api/data');
+    const response = await fetch('/api/data?book=' + encodeURIComponent(bookVal));
     if (response.ok) {
       const data = await response.json();
       if (data && data.users) {
@@ -156,8 +165,10 @@ document.getElementById('loginForm').addEventListener('submit', async (e) => {
 
   currentUser = userRecord.username; // Keep original casing
   currentRole = userRecord.role; // Set role dynamically from database user record
+  currentBook = bookVal;
   localStorage.setItem('newmed_user', currentUser);
   localStorage.setItem('newmed_role', currentRole);
+  localStorage.setItem('newmed_book', currentBook);
 
   loginSuccess();
 });
@@ -173,6 +184,12 @@ function loginSuccess() {
   roleBadge.style.backgroundColor = currentRole === 'admin' ? 'var(--secondary-light)' : 'var(--primary-light)';
   roleBadge.style.color = currentRole === 'admin' ? 'var(--secondary)' : 'var(--primary-hover)';
 
+  // Update book display in header
+  const bookDisplay = document.getElementById('headerBookDisplay');
+  if (bookDisplay) {
+    bookDisplay.textContent = currentBook === 'CW' ? 'CW-Normal' : 'CD-Special';
+  }
+
   // Hide dashboard tab for normal users
   document.getElementById('tabDashboard').style.display = currentRole === 'admin' ? 'block' : 'none';
   // Show admin navigation tab if admin
@@ -182,6 +199,9 @@ function loginSuccess() {
   if (currentRole === 'user') {
     switchTab('stockCount');
   }
+
+  // Fetch initial data for the current logged-in book
+  fetchInitialData();
 
   // Connect to Real-time WebSockets if not already connected
   if (!ws || ws.readyState !== WebSocket.OPEN) {
@@ -194,11 +214,16 @@ function logout() {
   localStorage.removeItem('newmed_role');
   currentUser = "";
   currentRole = "user";
+  products = [];
+  barcodes = [];
+  logs = [];
+  users = [];
   dirtyProductNos.clear();
   updateUnsavedBanner();
 
   if (ws) {
     ws.close();
+    ws = null;
   }
 
   // Reset form inputs
@@ -218,7 +243,7 @@ async function fetchInitialData() {
   if (isSyncing) return;
   isSyncing = true;
   try {
-    const response = await fetch('/api/data');
+    const response = await fetch('/api/data?book=' + encodeURIComponent(currentBook));
     if (!response.ok) throw new Error("Failed to fetch initial data");
     const data = await response.json();
 
@@ -270,7 +295,7 @@ function initWebSocket() {
   /*
   syncIntervalId = setInterval(async () => {
     try {
-      const res = await fetch('/api/updates');
+      const res = await fetch('/api/updates?book=' + encodeURIComponent(currentBook));
       if (res.ok) {
         const data = await res.json();
         const serverVersion = Number(data.version || 0);
@@ -725,7 +750,8 @@ function saveAllCounts() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       updates,
-      username: currentUser
+      username: currentUser,
+      book: currentBook
     })
   })
     .then(res => res.json())
@@ -848,7 +874,8 @@ function handleAddExcessSubmit() {
       location,
       unit,
       countVal,
-      username: currentUser
+      username: currentUser,
+      book: currentBook
     })
   })
     .then(res => res.json())
@@ -886,7 +913,8 @@ function saveCount(productNo, field, value) {
       productNo,
       field,
       value: cleanedVal,
-      username: currentUser
+      username: currentUser,
+      book: currentBook
     })
   })
     .then(res => res.json())
@@ -1225,7 +1253,8 @@ function updateAdminSettings() {
         activeRound,
         round1Locked,
         round2Locked
-      }
+      },
+      book: currentBook
     })
   })
     .then(res => res.json())
@@ -1254,7 +1283,8 @@ function triggerSystemReset() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       username: currentUser,
-      clearCountsOnly: !confirmWipe
+      clearCountsOnly: !confirmWipe,
+      book: currentBook
     })
   })
     .then(res => res.json())
@@ -1293,7 +1323,8 @@ function handleExcelImport(event) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username: currentUser,
-          products: jsonRaw
+          products: jsonRaw,
+          book: currentBook
         })
       })
         .then(res => res.json())
@@ -1345,7 +1376,8 @@ function handleBarcodeExcelImport(event) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username: currentUser,
-          barcodes: jsonRaw
+          barcodes: jsonRaw,
+          book: currentBook
         })
       })
         .then(res => res.json())

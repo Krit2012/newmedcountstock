@@ -13,6 +13,7 @@ const defaultProducts = [
     unit: "Box",
     averagePrice: 120.00,
     totalAmount: 60000.00,
+    book: "CW",
     count_l1: null, user_l1: null, datetime_l1: null,
     count_a1: null, user_a1: null, datetime_a1: null,
     count_l2: null, user_l2: null, datetime_l2: null,
@@ -27,6 +28,7 @@ const defaultProducts = [
     unit: "Box",
     averagePrice: 250.00,
     totalAmount: 75000.00,
+    book: "CW",
     count_l1: null, user_l1: null, datetime_l1: null,
     count_a1: null, user_a1: null, datetime_a1: null,
     count_l2: null, user_l2: null, datetime_l2: null,
@@ -41,6 +43,7 @@ const defaultProducts = [
     unit: "Bottle",
     averagePrice: 15.00,
     totalAmount: 15000.00,
+    book: "CW",
     count_l1: null, user_l1: null, datetime_l1: null,
     count_a1: null, user_a1: null, datetime_a1: null,
     count_l2: null, user_l2: null, datetime_l2: null,
@@ -55,6 +58,7 @@ const defaultProducts = [
     unit: "Box",
     averagePrice: 180.00,
     totalAmount: 36000.00,
+    book: "CW",
     count_l1: null, user_l1: null, datetime_l1: null,
     count_a1: null, user_a1: null, datetime_a1: null,
     count_l2: null, user_l2: null, datetime_l2: null,
@@ -69,6 +73,7 @@ const defaultProducts = [
     unit: "Sachet",
     averagePrice: 10.00,
     totalAmount: 8000.00,
+    book: "CW",
     count_l1: null, user_l1: null, datetime_l1: null,
     count_a1: null, user_a1: null, datetime_a1: null,
     count_l2: null, user_l2: null, datetime_l2: null,
@@ -83,6 +88,7 @@ const defaultProducts = [
     unit: "Piece",
     averagePrice: 320.00,
     totalAmount: 48000.00,
+    book: "CW",
     count_l1: null, user_l1: null, datetime_l1: null,
     count_a1: null, user_a1: null, datetime_a1: null,
     count_l2: null, user_l2: null, datetime_l2: null,
@@ -97,6 +103,7 @@ const defaultProducts = [
     unit: "Box",
     averagePrice: 420.00,
     totalAmount: 50400.00,
+    book: "CW",
     count_l1: null, user_l1: null, datetime_l1: null,
     count_a1: null, user_a1: null, datetime_a1: null,
     count_l2: null, user_l2: null, datetime_l2: null,
@@ -116,9 +123,9 @@ function initDB() {
       products: defaultProducts,
       users: defaultUsers,
       settings: {
-        activeRound: 1,
-        round1Locked: false,
-        round2Locked: true
+        activeRound_CW: 1,
+        round1Locked_CW: false,
+        round2Locked_CW: true
       },
       barcodes: [],
       logs: [
@@ -126,7 +133,8 @@ function initDB() {
           id: 1,
           username: "system",
           action: "Initialize database with sample data",
-          timestamp: new Date().toISOString()
+          timestamp: new Date().toISOString(),
+          book: "CW"
         }
       ]
     };
@@ -154,6 +162,50 @@ export function readDB() {
       migrated = true;
     }
     
+    if (db.products) {
+      db.products.forEach(p => {
+        if (!p.book) {
+          p.book = "CW";
+          migrated = true;
+        }
+      });
+    }
+
+    if (db.barcodes) {
+      db.barcodes.forEach(b => {
+        if (!b.book) {
+          b.book = "CW";
+          migrated = true;
+        }
+      });
+    }
+
+    if (db.logs) {
+      db.logs.forEach(l => {
+        if (!l.book) {
+          l.book = "CW";
+          migrated = true;
+        }
+      });
+    }
+
+    if (db.settings) {
+      if (db.settings.activeRound !== undefined) {
+        db.settings.activeRound_CW = Number(db.settings.activeRound);
+        delete db.settings.activeRound;
+        migrated = true;
+      }
+      if (db.settings.round1Locked !== undefined) {
+        db.settings.round1Locked_CW = db.settings.round1Locked === true || db.settings.round1Locked === "true";
+        delete db.settings.round1Locked;
+        migrated = true;
+      }
+      if (db.settings.round2Locked !== undefined) {
+        db.settings.round2Locked_CW = db.settings.round2Locked === true || db.settings.round2Locked === "true";
+        delete db.settings.round2Locked;
+        migrated = true;
+      }
+    }
 
     if (migrated) {
       writeDB(db);
@@ -165,7 +217,7 @@ export function readDB() {
     return { 
       products: [], 
       users: defaultUsers, 
-      settings: { activeRound: 1, round1Locked: false, round2Locked: true }, 
+      settings: { activeRound_CW: 1, round1Locked_CW: false, round2Locked_CW: true }, 
       logs: [] 
     };
   }
@@ -181,13 +233,14 @@ export function writeDB(data) {
   }
 }
 
-export function logAction(username, action) {
+export function logAction(username, action, book = "CW") {
   const db = readDB();
   const newLog = {
     id: db.logs.length > 0 ? Math.max(...db.logs.map(l => l.id)) + 1 : 1,
     username,
     action,
-    timestamp: new Date().toISOString()
+    timestamp: new Date().toISOString(),
+    book
   };
   db.logs.push(newLog);
   // Keep only last 100 logs to prevent bloat

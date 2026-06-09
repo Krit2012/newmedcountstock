@@ -42,10 +42,11 @@ export async function onRequest(context) {
     // API GET /api/data
     // ----------------------------------------------------
     if (path === "/api/data" && method === "GET") {
-      // 1. Fetch Products
-      const productsRes = await env.DB.prepare("SELECT * FROM products ORDER BY productNo ASC").all();
+      const book = url.searchParams.get("book") || "CW";
+
+      // 1. Fetch Products for this book
+      const productsRes = await env.DB.prepare("SELECT * FROM products WHERE book = ? ORDER BY productNo ASC").bind(book).all();
       const products = productsRes.results.map(p => {
-        // Map null fields and numbers appropriately
         return {
           ...p,
           productNo: Number(p.productNo),
@@ -66,33 +67,31 @@ export async function onRequest(context) {
         id: Number(u.id)
       }));
       
-      // 3. Fetch Settings
-      const settingsRes = await env.DB.prepare("SELECT * FROM settings").all();
+      // 3. Fetch Settings for this book
+      const settingsRes = await env.DB.prepare("SELECT * FROM settings WHERE key LIKE ?").bind(`%_${book}`).all();
       const settings = {};
       settingsRes.results.forEach(s => {
-        if (s.key === "activeRound") settings.activeRound = Number(s.value);
-        if (s.key === "round1Locked") settings.round1Locked = s.value === "true";
-        if (s.key === "round2Locked") settings.round2Locked = s.value === "true";
+        if (s.key === `activeRound_${book}`) settings.activeRound = Number(s.value);
+        if (s.key === `round1Locked_${book}`) settings.round1Locked = s.value === "true";
+        if (s.key === `round2Locked_${book}`) settings.round2Locked = s.value === "true";
       });
 
       // Fallback defaults if settings database is empty
-      if (settings.activeRound === undefined) {
-        settings.activeRound = 1;
-        settings.round1Locked = false;
-        settings.round2Locked = true;
-      }
+      if (settings.activeRound === undefined) settings.activeRound = 1;
+      if (settings.round1Locked === undefined) settings.round1Locked = false;
+      if (settings.round2Locked === undefined) settings.round2Locked = true;
 
-      // 4. Fetch Logs
-      const logsRes = await env.DB.prepare("SELECT * FROM logs ORDER BY id DESC LIMIT 100").all();
+      // 4. Fetch Logs for this book
+      const logsRes = await env.DB.prepare("SELECT * FROM logs WHERE book = ? ORDER BY id DESC LIMIT 100").bind(book).all();
       const logs = logsRes.results.map(l => ({
         ...l,
         id: Number(l.id)
       }));
 
-      // 5. Fetch Barcodes
+      // 5. Fetch Barcodes for this book
       let barcodes = [];
       try {
-        const barcodesRes = await env.DB.prepare("SELECT * FROM product_barcode").all();
+        const barcodesRes = await env.DB.prepare("SELECT * FROM product_barcode WHERE book = ?").bind(book).all();
         barcodes = barcodesRes.results || [];
       } catch (err) {
         console.warn("Table product_barcode may not exist yet:", err);
@@ -111,21 +110,21 @@ export async function onRequest(context) {
     // API POST /api/products/update
     // ----------------------------------------------------
     if (path === "/api/products/update" && method === "POST") {
-      const { productNo, field, value, username } = await request.json();
+      const { productNo, field, value, username, book = "CW" } = await request.json();
       if (!productNo || !field || username === undefined) {
         return resJson({ error: "Missing required fields" }, 400);
       }
 
       // Check if product exists
-      const product = await env.DB.prepare("SELECT * FROM products WHERE productNo = ?").bind(productNo).first();
+      const product = await env.DB.prepare("SELECT * FROM products WHERE productNo = ? AND book = ?").bind(productNo, book).first();
       if (!product) {
         return resJson({ error: "Product not found" }, 404);
       }
 
       // Validate if round is locked
       const isRound2 = field.endsWith('_l2') || field.endsWith('_a2');
-      const r1Row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'round1Locked'").first();
-      const r2Row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'round2Locked'").first();
+      const r1Row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(`round1Locked_${book}`).first();
+      const r2Row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(`round2Locked_${book}`).first();
       const round1LockedVal = r1Row ? r1Row.value : "false";
       const round2LockedVal = r2Row ? r2Row.value : "true";
 
@@ -146,11 +145,11 @@ export async function onRequest(context) {
 
       // Update in D1 SQLite
       await env.DB.prepare(
-        `UPDATE products SET ${field} = ?, ${userField} = ?, ${dateField} = ? WHERE productNo = ?`
-      ).bind(numValue, userVal, dateVal, productNo).run();
+        `UPDATE products SET ${field} = ?, ${userField} = ?, ${dateField} = ? WHERE productNo = ? AND book = ?`
+      ).bind(numValue, userVal, dateVal, productNo, book).run();
 
       // Retrieve updated product
-      const p = await env.DB.prepare("SELECT * FROM products WHERE productNo = ?").bind(productNo).first();
+      const p = await env.DB.prepare("SELECT * FROM products WHERE productNo = ? AND book = ?").bind(productNo, book).first();
       const updatedProduct = {
         ...p,
         productNo: Number(p.productNo),
@@ -170,12 +169,12 @@ export async function onRequest(context) {
       // Log action
       const logTime = new Date().toISOString();
       const logRes = await env.DB.prepare(
-        "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
-      ).bind(username, actionText, logTime).first();
+        "INSERT INTO logs (username, action, timestamp, book) VALUES (?, ?, ?, ?) RETURNING *"
+      ).bind(username, actionText, logTime, book).first();
       const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: actionText, timestamp: logTime };
 
       // Broadcast version trigger
-      await bumpSyncVersion(env);
+      await bumpSyncVersion(env, book);
 
       return resJson({ success: true, product: updatedProduct, log: returnLog });
     }
@@ -184,15 +183,15 @@ export async function onRequest(context) {
     // API POST /api/products/add-excess
     // ----------------------------------------------------
     if (path === "/api/products/add-excess" && method === "POST") {
-      const { productName, location, unit, countVal, username } = await request.json();
+      const { productName, location, unit, countVal, username, book = "CW" } = await request.json();
       if (!productName || !location || !unit || countVal === undefined || !username) {
         return resJson({ error: "Missing required fields" }, 400);
       }
 
       // Check active round lock
-      const rActive = await env.DB.prepare("SELECT value FROM settings WHERE key = 'activeRound'").first();
+      const rActive = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(`activeRound_${book}`).first();
       const activeRound = rActive ? Number(rActive.value) : 1;
-      const lockKey = activeRound === 1 ? 'round1Locked' : 'round2Locked';
+      const lockKey = activeRound === 1 ? `round1Locked_${book}` : `round2Locked_${book}`;
       const lockRow = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(lockKey).first();
       const isLocked = lockRow ? lockRow.value === "true" : (activeRound === 1 ? false : true);
 
@@ -207,18 +206,18 @@ export async function onRequest(context) {
       const nowStr = new Date().toISOString();
 
       await env.DB.prepare(
-        `INSERT INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount, ${targetField}, ${userField}, ${dateField})
-         VALUES (?, ?, ?, 0, ?, 0, 0, ?, ?, ?)`
-      ).bind(productCode, productName, location, unit, Number(countVal), username, nowStr).run();
+        `INSERT INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount, book, ${targetField}, ${userField}, ${dateField})
+         VALUES (?, ?, ?, 0, ?, 0, 0, ?, ?, ?, ?)`
+      ).bind(productCode, productName, location, unit, book, Number(countVal), username, nowStr).run();
 
       const actionText = `บันทึกสินค้าเกินชื่อ "${productName}" (SKU: ${productCode}) ที่ Location ${location} จำนวน ${countVal} ${unit}`;
       const logTime = new Date().toISOString();
       const logRes = await env.DB.prepare(
-        "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
-      ).bind(username, actionText, logTime).first();
+        "INSERT INTO logs (username, action, timestamp, book) VALUES (?, ?, ?, ?) RETURNING *"
+      ).bind(username, actionText, logTime, book).first();
       const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: actionText, timestamp: logTime };
 
-      await bumpSyncVersion(env);
+      await bumpSyncVersion(env, book);
       return resJson({ success: true, log: returnLog });
     }
 
@@ -226,13 +225,13 @@ export async function onRequest(context) {
     // API POST /api/products/bulk-update
     // ----------------------------------------------------
     if (path === "/api/products/bulk-update" && method === "POST") {
-      const { updates, username } = await request.json();
+      const { updates, username, book = "CW" } = await request.json();
       if (!updates || !Array.isArray(updates) || !username) {
         return resJson({ error: "Missing required fields" }, 400);
       }
 
-      const r1Row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'round1Locked'").first();
-      const r2Row = await env.DB.prepare("SELECT value FROM settings WHERE key = 'round2Locked'").first();
+      const r1Row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(`round1Locked_${book}`).first();
+      const r2Row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(`round2Locked_${book}`).first();
       const round1LockedVal = r1Row ? r1Row.value : "false";
       const round2LockedVal = r2Row ? r2Row.value : "true";
 
@@ -255,8 +254,8 @@ export async function onRequest(context) {
 
         stmts.push(
           env.DB.prepare(
-            `UPDATE products SET ${field} = ?, ${userField} = ?, ${dateField} = ? WHERE productNo = ?`
-          ).bind(numValue, userVal, dateVal, productNo)
+            `UPDATE products SET ${field} = ?, ${userField} = ?, ${dateField} = ? WHERE productNo = ? AND book = ?`
+          ).bind(numValue, userVal, dateVal, productNo, book)
         );
 
         logDetails.push(`No ${productNo} (${field}) = ${numValue !== null ? numValue : 'ยกเลิก'}`);
@@ -268,11 +267,11 @@ export async function onRequest(context) {
         const actionText = `บันทึกข้อมูลการนับสต๊อกแบบกลุ่ม ${stmts.length} รายการ: ` + logDetails.slice(0, 5).join(', ') + (logDetails.length > 5 ? '...' : '');
         const logTime = new Date().toISOString();
         const logRes = await env.DB.prepare(
-          "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
-        ).bind(username, actionText, logTime).first();
+          "INSERT INTO logs (username, action, timestamp, book) VALUES (?, ?, ?, ?) RETURNING *"
+        ).bind(username, actionText, logTime, book).first();
         const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: actionText, timestamp: logTime };
 
-        await bumpSyncVersion(env);
+        await bumpSyncVersion(env, book);
         return resJson({ success: true, count: stmts.length, log: returnLog });
       }
 
@@ -283,44 +282,50 @@ export async function onRequest(context) {
     // API POST /api/settings/update
     // ----------------------------------------------------
     if (path === "/api/settings/update" && method === "POST") {
-      const { settings, username } = await request.json();
+      const { settings, username, book = "CW" } = await request.json();
       if (!settings || !username) {
         return resJson({ error: "Missing settings or username" }, 400);
       }
 
       // Ensure keys exist in settings
-      await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('activeRound', '1')").run();
-      await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('round1Locked', 'false')").run();
-      await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('round2Locked', 'true')").run();
+      await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, '1')").bind(`activeRound_${book}`).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'false')").bind(`round1Locked_${book}`).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'true')").bind(`round2Locked_${book}`).run();
 
       // Update settings in D1
       if (settings.activeRound !== undefined) {
-        await env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'activeRound'").bind(String(settings.activeRound)).run();
+        await env.DB.prepare("UPDATE settings SET value = ? WHERE key = ?").bind(String(settings.activeRound), `activeRound_${book}`).run();
       }
       if (settings.round1Locked !== undefined) {
-        await env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'round1Locked'").bind(String(settings.round1Locked)).run();
+        await env.DB.prepare("UPDATE settings SET value = ? WHERE key = ?").bind(String(settings.round1Locked), `round1Locked_${book}`).run();
       }
       if (settings.round2Locked !== undefined) {
-        await env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'round2Locked'").bind(String(settings.round2Locked)).run();
+        await env.DB.prepare("UPDATE settings SET value = ? WHERE key = ?").bind(String(settings.round2Locked), `round2Locked_${book}`).run();
       }
 
       const logText = `อัปเดตการตั้งค่าระบบ: Active Round = ${settings.activeRound}, R1 Locked = ${settings.round1Locked}, R2 Locked = ${settings.round2Locked}`;
       const logTime = new Date().toISOString();
       const logRes = await env.DB.prepare(
-        "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
-      ).bind(username, logText, logTime).first();
+        "INSERT INTO logs (username, action, timestamp, book) VALUES (?, ?, ?, ?) RETURNING *"
+      ).bind(username, logText, logTime, book).first();
       const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: logText, timestamp: logTime };
 
-      await bumpSyncVersion(env);
+      await bumpSyncVersion(env, book);
 
-      return resJson({ success: true, settings, log: returnLog });
+      const settingsObj = {
+        activeRound: Number(settings.activeRound),
+        round1Locked: settings.round1Locked === true || settings.round1Locked === "true",
+        round2Locked: settings.round2Locked === true || settings.round2Locked === "true"
+      };
+
+      return resJson({ success: true, settings: settingsObj, log: returnLog });
     }
 
     // ----------------------------------------------------
     // API POST /api/import
     // ----------------------------------------------------
     if (path === "/api/import" && method === "POST") {
-      const { products, username } = await request.json();
+      const { products, username, book = "CW" } = await request.json();
       if (!products || !Array.isArray(products) || !username) {
         return resJson({ error: "Invalid product list or missing username" }, 400);
       }
@@ -332,8 +337,8 @@ export async function onRequest(context) {
         return hasCode || hasName;
       });
 
-      // Clean products table
-      await env.DB.prepare("DELETE FROM products").run();
+      // Clean products table for this book
+      await env.DB.prepare("DELETE FROM products WHERE book = ?").bind(book).run();
 
       // Helper functions for safe type conversion and column name fallback
       const getNum = (obj, keys, defaultVal = 0) => {
@@ -367,27 +372,30 @@ export async function onRequest(context) {
         const unitVal = getStr(p, ['unit', 'Unit', 'หน่วย', 'หน่วยนับ'], 'Pcs');
 
         return env.DB.prepare(
-          `INSERT INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount) 
-           VALUES (?, ?, ?, ?, ?, ?, ?)`
-        ).bind(code, name, loc, sysQty, unitVal, avgPrice, totalVal);
+          `INSERT INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount, book) 
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(code, name, loc, sysQty, unitVal, avgPrice, totalVal, book);
       });
 
       // Execute batch insert in Cloudflare D1
       await env.DB.batch(stmts);
 
-      // Reset settings
-      await env.DB.prepare("UPDATE settings SET value = '1' WHERE key = 'activeRound'").run();
-      await env.DB.prepare("UPDATE settings SET value = 'false' WHERE key = 'round1Locked'").run();
-      await env.DB.prepare("UPDATE settings SET value = 'true' WHERE key = 'round2Locked'").run();
+      // Reset settings for this book
+      await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, '1')").bind(`activeRound_${book}`).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'false')").bind(`round1Locked_${book}`).run();
+      await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'true')").bind(`round2Locked_${book}`).run();
+      await env.DB.prepare("UPDATE settings SET value = '1' WHERE key = ?").bind(`activeRound_${book}`).run();
+      await env.DB.prepare("UPDATE settings SET value = 'false' WHERE key = ?").bind(`round1Locked_${book}`).run();
+      await env.DB.prepare("UPDATE settings SET value = 'true' WHERE key = ?").bind(`round2Locked_${book}`).run();
 
       const logText = `นำเข้าสินค้าใหม่จำนวน ${validProducts.length} รายการ จาก Excel`;
       const logTime = new Date().toISOString();
       const logRes = await env.DB.prepare(
-        "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
-      ).bind(username, logText, logTime).first();
+        "INSERT INTO logs (username, action, timestamp, book) VALUES (?, ?, ?, ?) RETURNING *"
+      ).bind(username, logText, logTime, book).first();
       const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: logText, timestamp: logTime };
 
-      await bumpSyncVersion(env);
+      await bumpSyncVersion(env, book);
 
       return resJson({ success: true, count: validProducts.length, log: returnLog });
     }
@@ -396,7 +404,7 @@ export async function onRequest(context) {
     // API POST /api/barcodes/import
     // ----------------------------------------------------
     if (path === "/api/barcodes/import" && method === "POST") {
-      const { barcodes, username } = await request.json();
+      const { barcodes, username, book = "CW" } = await request.json();
       if (!barcodes || !Array.isArray(barcodes) || !username) {
         return resJson({ error: "Invalid barcode list or missing username" }, 400);
       }
@@ -418,15 +426,15 @@ export async function onRequest(context) {
         };
       }).filter(b => b.productCode !== "" && b.barcode !== "");
 
-      // Clean product_barcode table
-      await env.DB.prepare("DELETE FROM product_barcode").run();
+      // Clean product_barcode table for this book
+      await env.DB.prepare("DELETE FROM product_barcode WHERE book = ?").bind(book).run();
 
       if (validBarcodes.length > 0) {
         // Insert product_barcode in batch statements
         const stmts = validBarcodes.map(b => {
           return env.DB.prepare(
-            `INSERT OR IGNORE INTO product_barcode (productCode, barcode) VALUES (?, ?)`
-          ).bind(b.productCode, b.barcode);
+            `INSERT OR IGNORE INTO product_barcode (productCode, barcode, book) VALUES (?, ?, ?)`
+          ).bind(b.productCode, b.barcode, book);
         });
 
         // Execute batch insert in Cloudflare D1
@@ -436,11 +444,11 @@ export async function onRequest(context) {
       const logText = `นำเข้าข้อมูลบาร์โค้ดใหม่จำนวน ${validBarcodes.length} รายการ จาก Excel`;
       const logTime = new Date().toISOString();
       const logRes = await env.DB.prepare(
-        "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
-      ).bind(username, logText, logTime).first();
+        "INSERT INTO logs (username, action, timestamp, book) VALUES (?, ?, ?, ?) RETURNING *"
+      ).bind(username, logText, logTime, book).first();
       const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: logText, timestamp: logTime };
 
-      await bumpSyncVersion(env);
+      await bumpSyncVersion(env, book);
 
       return resJson({ success: true, count: validBarcodes.length, log: returnLog });
     }
@@ -449,7 +457,7 @@ export async function onRequest(context) {
     // API POST /api/reset
     // ----------------------------------------------------
     if (path === "/api/reset" && method === "POST") {
-      const { username, clearCountsOnly } = await request.json();
+      const { username, clearCountsOnly, book = "CW" } = await request.json();
       if (!username) {
         return resJson({ error: "Missing username" }, 400);
       }
@@ -460,41 +468,39 @@ export async function onRequest(context) {
            count_l1 = NULL, user_l1 = NULL, datetime_l1 = NULL,
            count_a1 = NULL, user_a1 = NULL, datetime_a1 = NULL,
            count_l2 = NULL, user_l2 = NULL, datetime_l2 = NULL,
-           count_a2 = NULL, user_a2 = NULL, datetime_a2 = NULL`
-        ).run();
+           count_a2 = NULL, user_a2 = NULL, datetime_a2 = NULL
+           WHERE book = ?`
+        ).bind(book).run();
 
-        // Reset Settings
-        await env.DB.prepare("UPDATE settings SET value = '1' WHERE key = 'activeRound'").run();
-        await env.DB.prepare("UPDATE settings SET value = 'false' WHERE key = 'round1Locked'").run();
-        await env.DB.prepare("UPDATE settings SET value = 'true' WHERE key = 'round2Locked'").run();
+        // Reset Settings for this book
+        await env.DB.prepare("UPDATE settings SET value = '1' WHERE key = ?").bind(`activeRound_${book}`).run();
+        await env.DB.prepare("UPDATE settings SET value = 'false' WHERE key = ?").bind(`round1Locked_${book}`).run();
+        await env.DB.prepare("UPDATE settings SET value = 'true' WHERE key = ?").bind(`round2Locked_${book}`).run();
 
         const logText = "ล้างข้อมูลจำนวนการนับสต๊อกทั้งหมด";
         const logTime = new Date().toISOString();
         const logRes = await env.DB.prepare(
-          "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
-        ).bind(username, logText, logTime).first();
+          "INSERT INTO logs (username, action, timestamp, book) VALUES (?, ?, ?, ?) RETURNING *"
+        ).bind(username, logText, logTime, book).first();
         const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: logText, timestamp: logTime };
 
-        await bumpSyncVersion(env);
+        await bumpSyncVersion(env, book);
         return resJson({ success: true, log: returnLog });
       } else {
-        // Complete Database Reset (Drop and restore sample data)
-        await env.DB.prepare("DELETE FROM products").run();
-        await env.DB.prepare("DELETE FROM users").run();
-        await env.DB.prepare("DELETE FROM logs").run();
-        await env.DB.prepare("DELETE FROM product_barcode").run();
+        // Complete Database Reset for this book
+        await env.DB.prepare("DELETE FROM products WHERE book = ?").bind(book).run();
+        await env.DB.prepare("DELETE FROM logs WHERE book = ?").bind(book).run();
+        await env.DB.prepare("DELETE FROM product_barcode WHERE book = ?").bind(book).run();
 
         // Re-insert settings
-        await env.DB.prepare("UPDATE settings SET value = '1' WHERE key = 'activeRound'").run();
-        await env.DB.prepare("UPDATE settings SET value = 'false' WHERE key = 'round1Locked'").run();
-        await env.DB.prepare("UPDATE settings SET value = 'true' WHERE key = 'round2Locked'").run();
+        await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, '1')").bind(`activeRound_${book}`).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'false')").bind(`round1Locked_${book}`).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'true')").bind(`round2Locked_${book}`).run();
+        await env.DB.prepare("UPDATE settings SET value = '1' WHERE key = ?").bind(`activeRound_${book}`).run();
+        await env.DB.prepare("UPDATE settings SET value = 'false' WHERE key = ?").bind(`round1Locked_${book}`).run();
+        await env.DB.prepare("UPDATE settings SET value = 'true' WHERE key = ?").bind(`round2Locked_${book}`).run();
 
-        // Re-insert users
-        await env.DB.prepare("INSERT INTO users (username, role, pin) VALUES ('admin', 'admin', '1234')").run();
-        await env.DB.prepare("INSERT INTO users (username, role, pin) VALUES ('somchai', 'user', '1234')").run();
-        await env.DB.prepare("INSERT INTO users (username, role, pin) VALUES ('kim', 'user', '1234')").run();
-
-        // Re-insert sample products
+        // Re-insert sample products for this book
         const sampleProducts = [
           ['MED-0001', 'Paracetamol 500mg (ยาพาราเซตามอล)', 'Zone-A1', 500, 'Box', 120.00, 60000.00],
           ['MED-0002', 'Amoxicillin 500mg (ยาอะม็อกซีซิลลิน)', 'Zone-A1', 300, 'Box', 250.00, 75000.00],
@@ -507,20 +513,20 @@ export async function onRequest(context) {
 
         const stmts = sampleProducts.map(p => {
           return env.DB.prepare(
-            `INSERT INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount) 
-             VALUES (?, ?, ?, ?, ?, ?, ?)`
-          ).bind(p[0], p[1], p[2], p[3], p[4], p[5], p[6]);
+            `INSERT INTO products (productCode, productName, location, systemQty, unit, averagePrice, totalAmount, book) 
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+          ).bind(p[0], p[1], p[2], p[3], p[4], p[5], p[6], book);
         });
         await env.DB.batch(stmts);
 
         const logText = "ล้างระบบและคืนค่าโรงงานข้อมูลตัวอย่าง";
         const logTime = new Date().toISOString();
         const logRes = await env.DB.prepare(
-          "INSERT INTO logs (username, action, timestamp) VALUES (?, ?, ?) RETURNING *"
-        ).bind(username, logText, logTime).first();
+          "INSERT INTO logs (username, action, timestamp, book) VALUES (?, ?, ?, ?) RETURNING *"
+        ).bind(username, logText, logTime, book).first();
         const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: logText, timestamp: logTime };
 
-        await bumpSyncVersion(env);
+        await bumpSyncVersion(env, book);
         return resJson({ success: true, log: returnLog });
       }
     }
@@ -585,7 +591,10 @@ export async function onRequest(context) {
       ).bind(adminUsername, actionText, logTime).first();
       const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: actionText, timestamp: logTime };
 
-      await bumpSyncVersion(env);
+      // Bumping version for both books so users view updates immediately
+      await bumpSyncVersion(env, "CW");
+      await bumpSyncVersion(env, "CD");
+
       return resJson({ success: true, user: savedUser, log: returnLog });
     }
 
@@ -620,7 +629,9 @@ export async function onRequest(context) {
       ).bind(adminUsername, logText, logTime).first();
       const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: logText, timestamp: logTime };
 
-      await bumpSyncVersion(env);
+      await bumpSyncVersion(env, "CW");
+      await bumpSyncVersion(env, "CD");
+
       return resJson({ success: true, log: returnLog });
     }
 
@@ -628,8 +639,8 @@ export async function onRequest(context) {
     // API GET /api/updates (Short Polling Sync Endpoint)
     // ----------------------------------------------------
     if (path === "/api/updates" && method === "GET") {
-      // Returns the current DB sync version
-      const syncVal = await env.DB.prepare("SELECT value FROM settings WHERE key = 'syncVersion'").first();
+      const book = url.searchParams.get("book") || "CW";
+      const syncVal = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(`syncVersion_${book}`).first();
       const version = syncVal ? Number(syncVal.value || 0) : 0;
       return resJson({ version });
     }
@@ -642,8 +653,8 @@ export async function onRequest(context) {
 }
 
 // Helpers
-async function bumpSyncVersion(env) {
-  // Ensure syncVersion setting key exists
-  await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES ('syncVersion', '0')").run();
-  await env.DB.prepare("UPDATE settings SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = 'syncVersion'").run();
+async function bumpSyncVersion(env, book) {
+  const syncKey = `syncVersion_${book}`;
+  await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, '0')").bind(syncKey).run();
+  await env.DB.prepare("UPDATE settings SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = ?").bind(syncKey).run();
 }

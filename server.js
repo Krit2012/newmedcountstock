@@ -16,30 +16,46 @@ app.use(express.static('public'));
 
 // REST APIs
 app.get('/api/data', (req, res) => {
+  const book = req.query.book || "CW";
   const db = readDB();
+  
+  // Filter products, barcodes, logs by book
+  const filteredProducts = db.products.filter(p => p.book === book);
+  const filteredBarcodes = (db.barcodes || []).filter(b => b.book === book);
+  const filteredLogs = (db.logs || []).filter(l => l.book === book);
+  
+  // Extract and format settings for that book
+  const settingsObj = {
+    activeRound: Number(db.settings[`activeRound_${book}`] !== undefined ? db.settings[`activeRound_${book}`] : 1),
+    round1Locked: db.settings[`round1Locked_${book}`] === true,
+    round2Locked: db.settings[`round2Locked_${book}`] === true
+  };
+
   res.json({
-    products: db.products,
+    products: filteredProducts,
     users: db.users,
-    settings: db.settings,
-    logs: db.logs,
-    barcodes: db.barcodes || []
+    settings: settingsObj,
+    logs: filteredLogs,
+    barcodes: filteredBarcodes
   });
 });
 
 // Short Polling Sync Version Endpoint (used by app.js every 3s)
-let syncVersion = 0;
+let syncVersion = {}; // Map of book to sync version
 app.get('/api/updates', (req, res) => {
-  res.json({ version: syncVersion });
+  const book = req.query.book || "CW";
+  if (syncVersion[book] === undefined) syncVersion[book] = 0;
+  res.json({ version: syncVersion[book] });
 });
 
 app.post('/api/products/update', (req, res) => {
-  const { productNo, field, value, username } = req.body;
+  const { productNo, field, value, username, book = "CW" } = req.body;
   if (!productNo || !field || username === undefined) {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
   const db = readDB();
-  const productIndex = db.products.findIndex(p => p.productNo === Number(productNo));
+  const productIndex = db.products.findIndex(p => p.productNo === Number(productNo) && p.book === book);
   if (productIndex === -1) {
     return res.status(404).json({ error: "Product not found" });
   }
@@ -48,10 +64,12 @@ app.post('/api/products/update', (req, res) => {
   
   // Validate if round is locked
   const isRound2 = field.endsWith('_l2') || field.endsWith('_a2');
-  if (isRound2 && db.settings.round2Locked) {
+  const r1Locked = db.settings[`round1Locked_${book}`] === true;
+  const r2Locked = db.settings[`round2Locked_${book}`] === true;
+  if (isRound2 && r2Locked) {
     return res.status(403).json({ error: "Round 2 is locked" });
   }
-  if (!isRound2 && db.settings.round1Locked) {
+  if (!isRound2 && r1Locked) {
     return res.status(403).json({ error: "Round 1 is locked" });
   }
 
@@ -78,8 +96,9 @@ app.post('/api/products/update', (req, res) => {
     ? `นับสินค้า SKU ${product.productCode} (${field}) ได้ ${numValue} ${product.unit}`
     : `ยกเลิกการนับสินค้า SKU ${product.productCode} (${field})`;
     
-  const log = logAction(username, actionText);
-  syncVersion++;
+  const log = logAction(username, actionText, book);
+  if (syncVersion[book] === undefined) syncVersion[book] = 0;
+  syncVersion[book]++;
   writeDB(db);
 
   // Broadcast to all clients
@@ -93,14 +112,14 @@ app.post('/api/products/update', (req, res) => {
 });
 
 app.post('/api/products/add-excess', (req, res) => {
-  const { productName, location, unit, countVal, username } = req.body;
+  const { productName, location, unit, countVal, username, book = "CW" } = req.body;
   if (!productName || !location || !unit || countVal === undefined || !username) {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
   const db = readDB();
-  const activeRound = db.settings.activeRound;
-  const isLocked = activeRound === 1 ? db.settings.round1Locked : db.settings.round2Locked;
+  const activeRound = Number(db.settings[`activeRound_${book}`] !== undefined ? db.settings[`activeRound_${book}`] : 1);
+  const isLocked = activeRound === 1 ? (db.settings[`round1Locked_${book}`] === true) : (db.settings[`round2Locked_${book}`] === true);
   if (isLocked) {
     return res.status(403).json({ error: `รอบการนับที่ ${activeRound} ถูกล็อกแล้ว` });
   }
@@ -122,6 +141,7 @@ app.post('/api/products/add-excess', (req, res) => {
     unit: unit,
     averagePrice: 0,
     totalAmount: 0,
+    book: book,
     count_l1: null, user_l1: null, datetime_l1: null,
     count_a1: null, user_a1: null, datetime_a1: null,
     count_l2: null, user_l2: null, datetime_l2: null,
@@ -135,13 +155,14 @@ app.post('/api/products/add-excess', (req, res) => {
   db.products.push(newProduct);
   
   const actionText = `บันทึกสินค้าเกินชื่อ "${productName}" (SKU: ${productCode}) ที่ Location ${location} จำนวน ${countVal} ${unit}`;
-  const log = logAction(username, actionText);
-  syncVersion++;
+  const log = logAction(username, actionText, book);
+  if (syncVersion[book] === undefined) syncVersion[book] = 0;
+  syncVersion[book]++;
   writeDB(db);
 
   broadcast({
     type: "database_reset",
-    products: db.products,
+    products: db.products.filter(p => p.book === book),
     log
   });
 
@@ -149,7 +170,7 @@ app.post('/api/products/add-excess', (req, res) => {
 });
 
 app.post('/api/products/bulk-update', (req, res) => {
-  const { updates, username } = req.body;
+  const { updates, username, book = "CW" } = req.body;
   if (!updates || !Array.isArray(updates) || !username) {
     return res.status(400).json({ error: "Missing required fields" });
   }
@@ -157,16 +178,18 @@ app.post('/api/products/bulk-update', (req, res) => {
   const db = readDB();
   let updatedCount = 0;
   const logDetails = [];
+  const r1Locked = db.settings[`round1Locked_${book}`] === true;
+  const r2Locked = db.settings[`round2Locked_${book}`] === true;
 
   for (const update of updates) {
     const { productNo, field, value } = update;
-    const productIndex = db.products.findIndex(p => p.productNo === Number(productNo));
+    const productIndex = db.products.findIndex(p => p.productNo === Number(productNo) && p.book === book);
     if (productIndex !== -1) {
       const product = db.products[productIndex];
       
       const isRound2 = field.endsWith('_l2') || field.endsWith('_a2');
-      if (isRound2 && db.settings.round2Locked) continue;
-      if (!isRound2 && db.settings.round1Locked) continue;
+      if (isRound2 && r2Locked) continue;
+      if (!isRound2 && r1Locked) continue;
 
       const numValue = value === "" || value === null ? null : Number(value);
       product[field] = numValue;
@@ -191,13 +214,14 @@ app.post('/api/products/bulk-update', (req, res) => {
 
   if (updatedCount > 0) {
     const actionText = `บันทึกข้อมูลการนับสต๊อกแบบกลุ่ม ${updatedCount} รายการ: ` + logDetails.slice(0, 5).join(', ') + (logDetails.length > 5 ? '...' : '');
-    const log = logAction(username, actionText);
-    syncVersion++;
+    const log = logAction(username, actionText, book);
+    if (syncVersion[book] === undefined) syncVersion[book] = 0;
+    syncVersion[book]++;
     writeDB(db);
 
     broadcast({
       type: "database_reset",
-      products: db.products,
+      products: db.products.filter(p => p.book === book),
       log
     });
 
@@ -208,34 +232,52 @@ app.post('/api/products/bulk-update', (req, res) => {
 });
 
 app.post('/api/settings/update', (req, res) => {
-  const { settings, username } = req.body;
+  const { settings, username, book = "CW" } = req.body;
   if (!settings || !username) {
     return res.status(400).json({ error: "Missing settings or username" });
   }
 
   const db = readDB();
-  db.settings = { ...db.settings, ...settings };
+  if (settings.activeRound !== undefined) {
+    db.settings[`activeRound_${book}`] = Number(settings.activeRound);
+  }
+  if (settings.round1Locked !== undefined) {
+    db.settings[`round1Locked_${book}`] = settings.round1Locked === true || settings.round1Locked === "true";
+  }
+  if (settings.round2Locked !== undefined) {
+    db.settings[`round2Locked_${book}`] = settings.round2Locked === true || settings.round2Locked === "true";
+  }
   
-  const log = logAction(username, `อัปเดตการตั้งค่าระบบ: Active Round = ${db.settings.activeRound}, R1 Locked = ${db.settings.round1Locked}, R2 Locked = ${db.settings.round2Locked}`);
+  const settingsObj = {
+    activeRound: Number(db.settings[`activeRound_${book}`] !== undefined ? db.settings[`activeRound_${book}`] : 1),
+    round1Locked: db.settings[`round1Locked_${book}`] === true,
+    round2Locked: db.settings[`round2Locked_${book}`] === true
+  };
+
+  const log = logAction(username, `อัปเดตการตั้งค่าระบบ: Active Round = ${settingsObj.activeRound}, R1 Locked = ${settingsObj.round1Locked}, R2 Locked = ${settingsObj.round2Locked}`, book);
+  if (syncVersion[book] === undefined) syncVersion[book] = 0;
+  syncVersion[book]++;
   writeDB(db);
 
   broadcast({
     type: "settings_updated",
-    settings: db.settings,
+    settings: settingsObj,
     log
   });
 
-  res.json({ success: true, settings: db.settings, log });
+  res.json({ success: true, settings: settingsObj, log });
 });
 
 app.post('/api/import', (req, res) => {
-  const { products, username } = req.body;
+  const { products, username, book = "CW" } = req.body;
   if (!products || !Array.isArray(products) || !username) {
     return res.status(400).json({ error: "Invalid product list or missing username" });
   }
 
   const db = readDB();
   
+  const otherBooksProducts = db.products.filter(p => p.book !== book);
+
   // Map imported products to schema
   const mappedProducts = products.map((p, index) => {
     const sysQty = Number(p.systemQty || p['System Qty'] || 0);
@@ -249,6 +291,7 @@ app.post('/api/import', (req, res) => {
       unit: String(p.unit || p['Unit'] || 'Pcs'),
       averagePrice: avgPrice,
       totalAmount: Number(p.totalAmount || p['Total Amount'] || p['ราคารวม'] || (sysQty * avgPrice)),
+      book: book,
       count_l1: null, user_l1: null, datetime_l1: null,
       count_a1: null, user_a1: null, datetime_a1: null,
       count_l2: null, user_l2: null, datetime_l2: null,
@@ -256,21 +299,31 @@ app.post('/api/import', (req, res) => {
     };
   });
 
-  db.products = mappedProducts;
+  let nextProductNo = otherBooksProducts.length > 0 ? Math.max(...otherBooksProducts.map(p => p.productNo)) + 1 : 1;
+  mappedProducts.forEach(p => {
+    p.productNo = nextProductNo++;
+  });
+
+  db.products = [...otherBooksProducts, ...mappedProducts];
+
   // Reset settings
-  db.settings = {
-    activeRound: 1,
-    round1Locked: false,
-    round2Locked: true
-  };
+  db.settings[`activeRound_${book}`] = 1;
+  db.settings[`round1Locked_${book}`] = false;
+  db.settings[`round2Locked_${book}`] = true;
   
-  const log = logAction(username, `นำเข้าสินค้าใหม่จำนวน ${mappedProducts.length} รายการ จาก Excel`);
+  const log = logAction(username, `นำเข้าสินค้าใหม่จำนวน ${mappedProducts.length} รายการ จาก Excel`, book);
+  if (syncVersion[book] === undefined) syncVersion[book] = 0;
+  syncVersion[book]++;
   writeDB(db);
 
   broadcast({
     type: "database_reset",
-    products: db.products,
-    settings: db.settings,
+    products: db.products.filter(p => p.book === book),
+    settings: {
+      activeRound: 1,
+      round1Locked: false,
+      round2Locked: true
+    },
     log
   });
 
@@ -278,7 +331,7 @@ app.post('/api/import', (req, res) => {
 });
 
 app.post('/api/reset', (req, res) => {
-  const { username, clearCountsOnly } = req.body;
+  const { username, clearCountsOnly, book = "CW" } = req.body;
   if (!username) {
     return res.status(400).json({ error: "Missing username" });
   }
@@ -286,36 +339,74 @@ app.post('/api/reset', (req, res) => {
   const db = readDB();
   
   if (clearCountsOnly) {
-    db.products = db.products.map(p => ({
-      ...p,
-      count_l1: null, user_l1: null, datetime_l1: null,
-      count_a1: null, user_a1: null, datetime_a1: null,
-      count_l2: null, user_l2: null, datetime_l2: null,
-      count_a2: null, user_a2: null, datetime_a2: null
-    }));
-    db.settings = {
+    db.products = db.products.map(p => {
+      if (p.book === book) {
+        return {
+          ...p,
+          count_l1: null, user_l1: null, datetime_l1: null,
+          count_a1: null, user_a1: null, datetime_a1: null,
+          count_l2: null, user_l2: null, datetime_l2: null,
+          count_a2: null, user_a2: null, datetime_a2: null
+        };
+      }
+      return p;
+    });
+    db.settings[`activeRound_${book}`] = 1;
+    db.settings[`round1Locked_${book}`] = false;
+    db.settings[`round2Locked_${book}`] = true;
+    
+    const settingsObj = {
       activeRound: 1,
       round1Locked: false,
       round2Locked: true
     };
-    const log = logAction(username, "ล้างข้อมูลจำนวนการนับสต๊อกทั้งหมด");
+
+    const log = logAction(username, "ล้างข้อมูลจำนวนการนับสต๊อกทั้งหมด", book);
+    if (syncVersion[book] === undefined) syncVersion[book] = 0;
+    syncVersion[book]++;
     writeDB(db);
+
     broadcast({
       type: "database_reset",
-      products: db.products,
-      settings: db.settings,
+      products: db.products.filter(p => p.book === book),
+      settings: settingsObj,
       log
     });
   } else {
-    // Complete database wipe and reset to sample data
-    fs.unlinkSync(path.resolve('db.json'));
-    // db.js imports will auto re-init
-    const freshDb = readDB();
-    const log = logAction(username, "ล้างระบบและคืนค่าโรงงานข้อมูลตัวอย่าง");
+    // Complete database reset for this book
+    db.products = db.products.filter(p => p.book !== book);
+    db.barcodes = (db.barcodes || []).filter(b => b.book !== book);
+    db.logs = (db.logs || []).filter(l => l.book !== book);
+
+    // Re-insert sample products for this book
+    let nextProductNo = db.products.length > 0 ? Math.max(...db.products.map(p => p.productNo)) + 1 : 1;
+    const freshSampleProducts = defaultProducts.map(p => ({
+      ...p,
+      productNo: nextProductNo++,
+      book: book
+    }));
+    db.products.push(...freshSampleProducts);
+
+    // Reset settings for this book
+    db.settings[`activeRound_${book}`] = 1;
+    db.settings[`round1Locked_${book}`] = false;
+    db.settings[`round2Locked_${book}`] = true;
+
+    const settingsObj = {
+      activeRound: 1,
+      round1Locked: false,
+      round2Locked: true
+    };
+
+    const log = logAction(username, "ล้างระบบและคืนค่าโรงงานข้อมูลตัวอย่าง", book);
+    if (syncVersion[book] === undefined) syncVersion[book] = 0;
+    syncVersion[book]++;
+    writeDB(db);
+
     broadcast({
       type: "database_reset",
-      products: freshDb.products,
-      settings: freshDb.settings,
+      products: db.products.filter(p => p.book === book),
+      settings: settingsObj,
       log
     });
   }
@@ -324,29 +415,33 @@ app.post('/api/reset', (req, res) => {
 });
 
 app.post('/api/barcodes/import', (req, res) => {
-  const { barcodes, username } = req.body;
+  const { barcodes, username, book = "CW" } = req.body;
   if (!barcodes || !Array.isArray(barcodes) || !username) {
     return res.status(400).json({ error: "Invalid barcode list or missing username" });
   }
 
   const db = readDB();
   
-  // Map imported barcodes to standard format
+  const otherBarcodes = (db.barcodes || []).filter(b => b.book !== book);
+
   const mappedBarcodes = barcodes.map(b => {
     return {
       productCode: String(b.productCode || b['SKU Code'] || b['skuCode'] || b['SKU'] || b['รหัสสินค้า'] || ''),
-      barcode: String(b.barcode || b['Barcode'] || b['บาร์โค้ด'] || '')
+      barcode: String(b.barcode || b['Barcode'] || b['บาร์โค้ด'] || ''),
+      book: book
     };
   }).filter(b => b.productCode && b.barcode);
 
-  db.barcodes = mappedBarcodes;
+  db.barcodes = [...otherBarcodes, ...mappedBarcodes];
   
-  const log = logAction(username, `นำเข้าข้อมูลบาร์โค้ดใหม่จำนวน ${mappedBarcodes.length} รายการ จาก Excel`);
+  const log = logAction(username, `นำเข้าข้อมูลบาร์โค้ดใหม่จำนวน ${mappedBarcodes.length} รายการ จาก Excel`, book);
+  if (syncVersion[book] === undefined) syncVersion[book] = 0;
+  syncVersion[book]++;
   writeDB(db);
 
   broadcast({
     type: "barcodes_updated",
-    barcodes: db.barcodes,
+    barcodes: mappedBarcodes,
     log
   });
 

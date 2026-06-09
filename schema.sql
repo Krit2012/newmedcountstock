@@ -1,13 +1,13 @@
--- 1. Products Table
 CREATE TABLE IF NOT EXISTS products (
   productNo INTEGER PRIMARY KEY AUTOINCREMENT,
-  productCode TEXT NOT NULL UNIQUE,
+  productCode TEXT NOT NULL,
   productName TEXT NOT NULL,
   location TEXT NOT NULL,
   systemQty INTEGER NOT NULL,
   unit TEXT NOT NULL,
   averagePrice REAL NOT NULL,
   totalAmount REAL NOT NULL,
+  book TEXT,
   count_l1 INTEGER DEFAULT NULL,
   user_l1 TEXT DEFAULT NULL,
   datetime_l1 TEXT DEFAULT NULL,
@@ -19,14 +19,16 @@ CREATE TABLE IF NOT EXISTS products (
   datetime_l2 TEXT DEFAULT NULL,
   count_a2 INTEGER DEFAULT NULL,
   user_a2 TEXT DEFAULT NULL,
-  datetime_a2 TEXT DEFAULT NULL
+  datetime_a2 TEXT DEFAULT NULL,
+  UNIQUE(productCode, book)
 );
 
 -- 1b. Product Barcode Mapping Table
 CREATE TABLE IF NOT EXISTS product_barcode (
   productCode TEXT NOT NULL,
   barcode TEXT NOT NULL,
-  PRIMARY KEY (productCode, barcode)
+  book TEXT,
+  PRIMARY KEY (productCode, barcode, book)
 );
 
 -- 2. Users Table
@@ -48,7 +50,8 @@ CREATE TABLE IF NOT EXISTS logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL,
   action TEXT NOT NULL,
-  timestamp TEXT NOT NULL
+  timestamp TEXT NOT NULL,
+  book TEXT
 );
 
 -- Insert Default Settings

@@ -20,7 +20,8 @@
       "datetime_l2": "2026-06-05T14:55:32.797Z",
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 2,
@@ -42,7 +43,8 @@
       "datetime_l2": "2026-06-05T14:55:32.797Z",
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 3,
@@ -64,7 +66,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 4,
@@ -86,7 +89,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 5,
@@ -108,7 +112,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 6,
@@ -130,7 +135,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 7,
@@ -152,7 +158,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 8,
@@ -174,7 +181,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 9,
@@ -196,7 +204,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 10,
@@ -218,7 +227,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 11,
@@ -240,7 +250,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 12,
@@ -262,7 +273,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 13,
@@ -284,7 +296,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 14,
@@ -306,7 +319,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 15,
@@ -328,7 +342,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 16,
@@ -350,7 +365,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 17,
@@ -372,7 +388,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 18,
@@ -394,7 +411,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 19,
@@ -416,7 +434,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 20,
@@ -438,7 +457,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 21,
@@ -460,7 +480,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 22,
@@ -482,7 +503,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 23,
@@ -504,7 +526,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 24,
@@ -526,7 +549,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 25,
@@ -548,7 +572,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 26,
@@ -570,7 +595,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 27,
@@ -592,7 +618,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 28,
@@ -614,7 +641,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 29,
@@ -636,7 +664,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 30,
@@ -658,7 +687,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 31,
@@ -680,7 +710,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 32,
@@ -702,7 +733,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 33,
@@ -724,7 +756,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 34,
@@ -746,7 +779,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 35,
@@ -768,7 +802,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 36,
@@ -790,7 +825,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 37,
@@ -812,7 +848,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 38,
@@ -834,7 +871,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 39,
@@ -856,7 +894,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 40,
@@ -878,7 +917,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 41,
@@ -900,7 +940,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 42,
@@ -922,7 +963,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 43,
@@ -944,7 +986,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 44,
@@ -966,7 +1009,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 45,
@@ -988,7 +1032,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 46,
@@ -1010,7 +1055,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 47,
@@ -1032,7 +1078,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 48,
@@ -1054,7 +1101,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 49,
@@ -1076,7 +1124,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 50,
@@ -1098,7 +1147,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 51,
@@ -1120,7 +1170,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 52,
@@ -1142,7 +1193,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 53,
@@ -1164,7 +1216,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 54,
@@ -1186,7 +1239,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 55,
@@ -1208,7 +1262,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 56,
@@ -1230,7 +1285,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 57,
@@ -1252,7 +1308,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 58,
@@ -1274,7 +1331,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 59,
@@ -1296,7 +1354,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 60,
@@ -1318,7 +1377,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 61,
@@ -1340,7 +1400,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 62,
@@ -1362,7 +1423,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 63,
@@ -1384,7 +1446,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 64,
@@ -1406,7 +1469,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 65,
@@ -1428,7 +1492,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 66,
@@ -1450,7 +1515,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 67,
@@ -1472,7 +1538,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 68,
@@ -1494,7 +1561,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 69,
@@ -1516,7 +1584,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 70,
@@ -1538,7 +1607,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 71,
@@ -1560,7 +1630,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 72,
@@ -1582,7 +1653,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 73,
@@ -1604,7 +1676,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 74,
@@ -1626,7 +1699,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 75,
@@ -1648,7 +1722,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 76,
@@ -1670,7 +1745,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 77,
@@ -1692,7 +1768,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 78,
@@ -1714,7 +1791,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 79,
@@ -1736,7 +1814,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 80,
@@ -1758,7 +1837,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 81,
@@ -1780,7 +1860,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 82,
@@ -1802,7 +1883,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 83,
@@ -1824,7 +1906,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 84,
@@ -1846,7 +1929,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 85,
@@ -1868,7 +1952,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 86,
@@ -1890,7 +1975,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 87,
@@ -1912,7 +1998,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 88,
@@ -1934,7 +2021,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 89,
@@ -1956,7 +2044,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 90,
@@ -1978,7 +2067,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 91,
@@ -2000,7 +2090,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 92,
@@ -2022,7 +2113,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 93,
@@ -2044,7 +2136,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 94,
@@ -2066,7 +2159,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 95,
@@ -2088,7 +2182,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 96,
@@ -2110,7 +2205,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 97,
@@ -2132,7 +2228,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 98,
@@ -2154,7 +2251,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 99,
@@ -2176,7 +2274,8 @@
       "datetime_l2": null,
       "count_a2": null,
       "user_a2": null,
-      "datetime_a2": null
+      "datetime_a2": null,
+      "book": "CW"
     },
     {
       "productNo": 100,
@@ -2198,7 +2297,8 @@
       "datetime_l2": null,
       "count_a2": 15,
       "user_a2": "admin",
-      "datetime_a2": "2026-06-05T14:55:10.428Z"
+      "datetime_a2": "2026-06-05T14:55:10.428Z",
+      "book": "CW"
     },
     {
       "productNo": 101,
@@ -2220,7 +2320,238 @@
       "datetime_l2": null,
       "count_a2": 15,
       "user_a2": "admin",
-      "datetime_a2": "2026-06-05T14:55:32.795Z"
+      "datetime_a2": "2026-06-05T14:55:32.795Z",
+      "book": "CW"
+    },
+    {
+      "productNo": 102,
+      "productCode": "C-1",
+      "productName": "Aยาทดสอบ1",
+      "location": "C1",
+      "systemQty": 4,
+      "unit": "กล่อง",
+      "averagePrice": 49.5,
+      "totalAmount": 198,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.404Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
+    },
+    {
+      "productNo": 103,
+      "productCode": "C-2",
+      "productName": "Aยาทดสอบ2",
+      "location": "C2",
+      "systemQty": 4,
+      "unit": "กล่อง",
+      "averagePrice": 71.55,
+      "totalAmount": 286.2,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.405Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
+    },
+    {
+      "productNo": 104,
+      "productCode": "C-3",
+      "productName": "Bยาทดสอบ3",
+      "location": "C3",
+      "systemQty": 2,
+      "unit": "กล่อง",
+      "averagePrice": 134.5,
+      "totalAmount": 269,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.405Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
+    },
+    {
+      "productNo": 105,
+      "productCode": "C-4",
+      "productName": "Bยาทดสอบ4",
+      "location": "C1",
+      "systemQty": 24,
+      "unit": "กล่อง",
+      "averagePrice": 19,
+      "totalAmount": 456,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.405Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
+    },
+    {
+      "productNo": 106,
+      "productCode": "C-5",
+      "productName": "Cยาทดสอบ5",
+      "location": "C2",
+      "systemQty": 30,
+      "unit": "ชิ้น",
+      "averagePrice": 6.4584,
+      "totalAmount": 193.752,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.405Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
+    },
+    {
+      "productNo": 107,
+      "productCode": "C-6",
+      "productName": "Cยาทดสอบ6",
+      "location": "C3",
+      "systemQty": 20,
+      "unit": "ม้วน",
+      "averagePrice": 15,
+      "totalAmount": 300,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.405Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
+    },
+    {
+      "productNo": 108,
+      "productCode": "C-7",
+      "productName": "Dยาทดสอบ7",
+      "location": "C1",
+      "systemQty": 12,
+      "unit": "ชิ้น",
+      "averagePrice": 3,
+      "totalAmount": 36,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.405Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
+    },
+    {
+      "productNo": 109,
+      "productCode": "C-8",
+      "productName": "Dยาทดสอบ8",
+      "location": "C2",
+      "systemQty": 1,
+      "unit": "กล่อง",
+      "averagePrice": 466.092,
+      "totalAmount": 466.092,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.405Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
+    },
+    {
+      "productNo": 110,
+      "productCode": "C-9",
+      "productName": "Eยาทดสอบ9",
+      "location": "C3",
+      "systemQty": 1,
+      "unit": "ชุด",
+      "averagePrice": 1048.707,
+      "totalAmount": 1048.707,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.405Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
+    },
+    {
+      "productNo": 111,
+      "productCode": "C-10",
+      "productName": "Eยาทดสอบ10",
+      "location": "C4",
+      "systemQty": 17,
+      "unit": "กล่อง",
+      "averagePrice": 287.5928,
+      "totalAmount": 4889.0776,
+      "book": "CD",
+      "count_l1": 1,
+      "user_l1": "kim",
+      "datetime_l1": "2026-06-09T16:41:54.372Z",
+      "count_a1": 2,
+      "user_a1": "kim",
+      "datetime_a1": "2026-06-09T16:42:20.405Z",
+      "count_l2": null,
+      "user_l2": null,
+      "datetime_l2": null,
+      "count_a2": 4,
+      "user_a2": "kim",
+      "datetime_a2": "2026-06-09T16:44:03.525Z"
     }
   ],
   "users": [
@@ -2250,16 +2581,20 @@
     }
   ],
   "settings": {
-    "activeRound": 2,
-    "round1Locked": true,
-    "round2Locked": false
+    "activeRound_CW": 2,
+    "round1Locked_CW": true,
+    "round2Locked_CW": false,
+    "activeRound_CD": 2,
+    "round1Locked_CD": true,
+    "round2Locked_CD": false
   },
   "logs": [
     {
       "id": 1,
       "username": "kim",
       "action": "ล้างระบบและคืนค่าโรงงานข้อมูลตัวอย่าง",
-      "timestamp": "2026-06-01T17:12:41.382Z"
+      "timestamp": "2026-06-01T17:12:41.382Z",
+      "book": "CW"
     }
   ],
   "monthlyVehicles": [
@@ -2324,15 +2659,18 @@
   "barcodes": [
     {
       "productCode": "P-4",
-      "barcode": "8888075079594"
+      "barcode": "8888075079594",
+      "book": "CW"
     },
     {
       "productCode": "P-4",
-      "barcode": "8888075078313"
+      "barcode": "8888075078313",
+      "book": "CW"
     },
     {
       "productCode": "P-171",
-      "barcode": "8850338009051"
+      "barcode": "8850338009051",
+      "book": "CW"
     }
   ]
 }
