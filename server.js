@@ -280,8 +280,28 @@ app.post('/api/import', (req, res) => {
 
   // Map imported products to schema
   const mappedProducts = products.map((p, index) => {
-    const sysQty = Number(p.systemQty || p['System Qty'] || 0);
-    const avgPrice = Number(p.averagePrice || p['Average Price'] || 0);
+    // Convert systemQty to number - parse string values and handle invalid data
+    let sysQty = p.systemQty || p['System Qty'] || 0;
+    sysQty = Number(String(sysQty).trim()) || 0;
+    if (isNaN(sysQty)) sysQty = 0;
+    
+    // Convert totalAmount to number
+    let totalAmount = p.totalAmount || p['Total Amount'] || p['ราคารวม'] || 0;
+    totalAmount = Number(String(totalAmount).trim()) || 0;
+    if (isNaN(totalAmount)) totalAmount = 0;
+    
+    // Calculate Average Price from Total Amount / System Qty, rounded to 2 decimal places
+    let avgPrice = 0;
+    if (totalAmount > 0 && sysQty > 0) {
+      avgPrice = Math.round((totalAmount / sysQty) * 100) / 100;
+    } else {
+      // Fallback: try to parse averagePrice from input if calculation fails
+      let inputAvgPrice = p.averagePrice || p['Average Price'] || 0;
+      inputAvgPrice = Number(String(inputAvgPrice).trim()) || 0;
+      if (isNaN(inputAvgPrice)) inputAvgPrice = 0;
+      avgPrice = Math.round(inputAvgPrice * 100) / 100;
+    }
+    
     return {
       productNo: index + 1,
       productCode: String(p.productCode || p['Product Code'] || p['SKU'] || `SKU-${1000 + index}`),
@@ -290,7 +310,7 @@ app.post('/api/import', (req, res) => {
       systemQty: sysQty,
       unit: String(p.unit || p['Unit'] || 'Pcs'),
       averagePrice: avgPrice,
-      totalAmount: Number(p.totalAmount || p['Total Amount'] || p['ราคารวม'] || (sysQty * avgPrice)),
+      totalAmount: totalAmount,
       book: book,
       count_l1: null, user_l1: null, datetime_l1: null,
       count_a1: null, user_a1: null, datetime_a1: null,

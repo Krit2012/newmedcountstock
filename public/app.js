@@ -19,6 +19,16 @@ let dashCardFilter = "all";
 let users = [];
 let barcodes = [];
 
+// Helper function to get the first character (letter or number)
+function getFirstLetter(productName) {
+  if (!productName) return '';
+  const trimmed = productName.trim();
+  if (trimmed.length === 0) return '';
+  // Get first character as-is, convert letters to uppercase
+  const firstChar = trimmed.charAt(0);
+  return firstChar.toUpperCase();
+}
+
 // Audio Feedback for scans (synthesized via Web Audio API - no external assets needed!)
 function playScanSound(success = true) {
   try {
@@ -362,11 +372,8 @@ function rebuildFilters() {
       dropdown.value = "";
     }
   } else if (filterMode === 'alphabet') {
-    // Generate unique first letters
-    const letters = [...new Set(products.map(p => {
-      const char = p.productName ? p.productName.trim().charAt(0) : '';
-      return char.toUpperCase();
-    }))].filter(char => char && char.match(/[a-zA-Z\u0e01-\u0e2e]/)).sort(); // Thai A-Z, CPM etc.
+    // Generate unique first characters (letters, numbers, Thai characters)
+    const letters = [...new Set(products.map(p => getFirstLetter(p.productName)))].filter(char => char && char.match(/[0-9a-zA-Z\u0e01-\u0e2e]/)).sort(); // Thai A-Z, Numbers, CPM etc.
 
     const container = document.getElementById('filterSelectionArea');
     container.innerHTML = '';
@@ -425,10 +432,7 @@ function rebuildDashFilters() {
 
   // 2. Rebuild Alphabet Dropdown
   const currentAlphaVal = alphaDropdown.value;
-  const letters = [...new Set(products.map(p => {
-    const char = p.productName ? p.productName.trim().charAt(0) : '';
-    return char.toUpperCase();
-  }))].filter(char => char && char.match(/[a-zA-Z\u0e01-\u0e2e]/)).sort();
+  const letters = [...new Set(products.map(p => getFirstLetter(p.productName)))].filter(char => char && char.match(/[0-9a-zA-Z\u0e01-\u0e2e]/)).sort();
 
   alphaDropdown.innerHTML = '<option value="">-- แสดงทั้งหมด --</option>';
   letters.forEach(letter => {
@@ -509,6 +513,30 @@ function handleFilterChange() {
 // Search functionality
 function handleSearch() {
   searchQuery = document.getElementById('skuSearchField').value.trim().toLowerCase();
+  
+  // Show/hide clear button based on search input using class toggle
+  const clearBtn = document.getElementById('clearSearchBtn');
+  if (clearBtn) {
+    if (searchQuery.length > 0) {
+      clearBtn.classList.add('visible');
+    } else {
+      clearBtn.classList.remove('visible');
+    }
+  }
+  
+  renderProducts();
+}
+
+// Clear search function
+function clearSearch() {
+  document.getElementById('skuSearchField').value = '';
+  searchQuery = '';
+  
+  const clearBtn = document.getElementById('clearSearchBtn');
+  if (clearBtn) {
+    clearBtn.classList.remove('visible');
+  }
+  
   renderProducts();
 }
 
@@ -548,7 +576,7 @@ function renderProducts() {
     if (filterMode === 'location') {
       filtered = filtered.filter(p => p.location === selectedFilterValue);
     } else {
-      filtered = filtered.filter(p => p.productName && p.productName.trim().charAt(0).toUpperCase() === selectedFilterValue);
+      filtered = filtered.filter(p => p.productName && getFirstLetter(p.productName) === selectedFilterValue);
     }
   }
 
@@ -971,7 +999,9 @@ function renderDashboard() {
     }
 
     const variance = netCount - p.systemQty;
-    const monetaryDiff = variance * p.averagePrice;
+    // Calculate monetary difference using totalAmount as base, adjusted for variance
+    const monetaryDiffPerUnit = p.totalAmount > 0 && p.systemQty > 0 ? p.totalAmount / p.systemQty : p.averagePrice;
+    const monetaryDiff = variance * monetaryDiffPerUnit;
 
     if (isActiveCounted && variance !== 0) {
       overallDiscrepancy++;
@@ -1045,7 +1075,7 @@ function renderDashboard() {
   }
 
   if (alphaVal !== "") {
-    filtered = filtered.filter(p => p.productName && p.productName.trim().charAt(0).toUpperCase() === alphaVal);
+    filtered = filtered.filter(p => p.productName && getFirstLetter(p.productName) === alphaVal);
   }
 
   // 4. Render filtered rows in table tbody
@@ -1082,7 +1112,9 @@ function renderDashboard() {
     }
 
     const variance = netCount - p.systemQty;
-    const monetaryDiff = variance * p.averagePrice;
+    // Calculate monetary difference using totalAmount as base, adjusted for variance
+    const monetaryDiffPerUnit = p.totalAmount > 0 && p.systemQty > 0 ? p.totalAmount / p.systemQty : p.averagePrice;
+    const monetaryDiff = variance * monetaryDiffPerUnit;
 
     // Accumulate sums
     sumSysQty += p.systemQty;
@@ -1334,6 +1366,8 @@ function handleExcelImport(event) {
           } else {
             alert(`🟢 นำเข้าสินค้าใหม่สำเร็จจำนวน ${resData.count} รายการ เรียบร้อยแล้ว!`);
             document.getElementById('excelFileInput').value = '';
+            // Refresh all screens with new data
+            fetchInitialData();
             switchTab('stockCount'); // return to counter
           }
         });
@@ -1431,7 +1465,9 @@ function exportToExcel() {
     }
 
     const variance = netCount !== null ? netCount - p.systemQty : null;
-    const monetaryDiff = variance !== null ? variance * p.averagePrice : null;
+    // Calculate monetary difference using totalAmount as base, adjusted for variance
+    const monetaryDiffPerUnit = p.totalAmount > 0 && p.systemQty > 0 ? p.totalAmount / p.systemQty : p.averagePrice;
+    const monetaryDiff = variance !== null ? variance * monetaryDiffPerUnit : null;
 
     let excessQty = "-";
     let shortageQty = "-";

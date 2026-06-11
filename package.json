@@ -1,6 +1,6 @@
 {
   "name": "newmed-count-stock",
-  "version": "1.6.3",
+  "version": "1.6.4",
   "description": "Multi-user Stock Count Web Application",
   "main": "server.js",
   "type": "module",
