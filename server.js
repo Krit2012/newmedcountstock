@@ -96,7 +96,7 @@ app.post('/api/products/update', (req, res) => {
     ? `นับสินค้า SKU ${product.productCode} (${field}) ได้ ${numValue} ${product.unit}`
     : `ยกเลิกการนับสินค้า SKU ${product.productCode} (${field})`;
     
-  const log = logAction(username, actionText, book);
+  const log = logAction(db, username, actionText, book);
   if (syncVersion[book] === undefined) syncVersion[book] = 0;
   syncVersion[book]++;
   writeDB(db);
@@ -155,7 +155,7 @@ app.post('/api/products/add-excess', (req, res) => {
   db.products.push(newProduct);
   
   const actionText = `บันทึกสินค้าเกินชื่อ "${productName}" (SKU: ${productCode}) ที่ Location ${location} จำนวน ${countVal} ${unit}`;
-  const log = logAction(username, actionText, book);
+  const log = logAction(db, username, actionText, book);
   if (syncVersion[book] === undefined) syncVersion[book] = 0;
   syncVersion[book]++;
   writeDB(db);
@@ -214,7 +214,7 @@ app.post('/api/products/bulk-update', (req, res) => {
 
   if (updatedCount > 0) {
     const actionText = `บันทึกข้อมูลการนับสต๊อกแบบกลุ่ม ${updatedCount} รายการ: ` + logDetails.slice(0, 5).join(', ') + (logDetails.length > 5 ? '...' : '');
-    const log = logAction(username, actionText, book);
+    const log = logAction(db, username, actionText, book);
     if (syncVersion[book] === undefined) syncVersion[book] = 0;
     syncVersion[book]++;
     writeDB(db);
@@ -254,7 +254,7 @@ app.post('/api/settings/update', (req, res) => {
     round2Locked: db.settings[`round2Locked_${book}`] === true
   };
 
-  const log = logAction(username, `อัปเดตการตั้งค่าระบบ: Active Round = ${settingsObj.activeRound}, R1 Locked = ${settingsObj.round1Locked}, R2 Locked = ${settingsObj.round2Locked}`, book);
+  const log = logAction(db, username, `อัปเดตการตั้งค่าระบบ: Active Round = ${settingsObj.activeRound}, R1 Locked = ${settingsObj.round1Locked}, R2 Locked = ${settingsObj.round2Locked}`, book);
   if (syncVersion[book] === undefined) syncVersion[book] = 0;
   syncVersion[book]++;
   writeDB(db);
@@ -275,8 +275,16 @@ app.post('/api/import', (req, res) => {
   }
 
   const db = readDB();
-  
+
   const otherBooksProducts = db.products.filter(p => p.book !== book);
+
+  // Excel: =LEFT(TEXTAFTER(TRIM(name)," "),1) — first char of the word after first space.
+  // Robust to multiple/leading spaces (split on any whitespace run).
+  const deriveLocation = (name) => {
+    const parts = String(name || "").trim().split(/\s+/);
+    if (parts.length < 2 || !parts[1]) return "Zone-General";
+    return parts[1].charAt(0) || "Zone-General";
+  };
 
   // Map imported products to schema
   const mappedProducts = products.map((p, index) => {
@@ -306,7 +314,9 @@ app.post('/api/import', (req, res) => {
       productNo: index + 1,
       productCode: String(p.productCode || p['Product Code'] || p['SKU'] || `SKU-${1000 + index}`),
       productName: String(p.productName || p['Product Name'] || 'Unknown Product'),
-      location: String(p.location || p['Location'] || 'Zone-General'),
+      location: book === "CW"
+        ? String(p.location || p['Location'] || p['ที่จัดเก็บ'] || p['ตำแหน่ง'] || p['โลเคชั่น'] || 'Zone-General').trim()
+        : deriveLocation(String(p.productName || p['Product Name'] || 'Unknown Product')),
       systemQty: sysQty,
       unit: String(p.unit || p['Unit'] || 'Pcs'),
       averagePrice: avgPrice,
@@ -331,7 +341,7 @@ app.post('/api/import', (req, res) => {
   db.settings[`round1Locked_${book}`] = false;
   db.settings[`round2Locked_${book}`] = true;
   
-  const log = logAction(username, `นำเข้าสินค้าใหม่จำนวน ${mappedProducts.length} รายการ จาก Excel`, book);
+  const log = logAction(db, username, `นำเข้าสินค้าใหม่จำนวน ${mappedProducts.length} รายการ จาก Excel`, book);
   if (syncVersion[book] === undefined) syncVersion[book] = 0;
   syncVersion[book]++;
   writeDB(db);
@@ -351,13 +361,39 @@ app.post('/api/import', (req, res) => {
 });
 
 app.post('/api/reset', (req, res) => {
-  const { username, clearCountsOnly, book = "CW" } = req.body;
+  const { username, clearCountsOnly, clearAllProducts, book = "CW" } = req.body;
   if (!username) {
     return res.status(400).json({ error: "Missing username" });
   }
 
   const db = readDB();
-  
+
+  if (clearAllProducts) {
+    // Delete every product (and its barcodes) for this book, reset settings
+    db.products = db.products.filter(p => p.book !== book);
+    db.barcodes = (db.barcodes || []).filter(b => b.book !== book);
+
+    db.settings[`activeRound_${book}`] = 1;
+    db.settings[`round1Locked_${book}`] = false;
+    db.settings[`round2Locked_${book}`] = true;
+
+    const settingsObj = { activeRound: 1, round1Locked: false, round2Locked: true };
+
+    const log = logAction(db, username, `ล้างข้อมูลสินค้าทั้งหมดของ Book ${book}`, book);
+    if (syncVersion[book] === undefined) syncVersion[book] = 0;
+    syncVersion[book]++;
+    writeDB(db);
+
+    broadcast({
+      type: "database_reset",
+      products: db.products.filter(p => p.book === book),
+      settings: settingsObj,
+      log
+    });
+
+    return res.json({ success: true, log });
+  }
+
   if (clearCountsOnly) {
     db.products = db.products.map(p => {
       if (p.book === book) {
@@ -381,7 +417,7 @@ app.post('/api/reset', (req, res) => {
       round2Locked: true
     };
 
-    const log = logAction(username, "ล้างข้อมูลจำนวนการนับสต๊อกทั้งหมด", book);
+    const log = logAction(db, username, "ล้างข้อมูลจำนวนการนับสต๊อกทั้งหมด", book);
     if (syncVersion[book] === undefined) syncVersion[book] = 0;
     syncVersion[book]++;
     writeDB(db);
@@ -418,7 +454,7 @@ app.post('/api/reset', (req, res) => {
       round2Locked: true
     };
 
-    const log = logAction(username, "ล้างระบบและคืนค่าโรงงานข้อมูลตัวอย่าง", book);
+    const log = logAction(db, username, "ล้างระบบและคืนค่าโรงงานข้อมูลตัวอย่าง", book);
     if (syncVersion[book] === undefined) syncVersion[book] = 0;
     syncVersion[book]++;
     writeDB(db);
@@ -454,7 +490,7 @@ app.post('/api/barcodes/import', (req, res) => {
 
   db.barcodes = [...otherBarcodes, ...mappedBarcodes];
   
-  const log = logAction(username, `นำเข้าข้อมูลบาร์โค้ดใหม่จำนวน ${mappedBarcodes.length} รายการ จาก Excel`, book);
+  const log = logAction(db, username, `นำเข้าข้อมูลบาร์โค้ดใหม่จำนวน ${mappedBarcodes.length} รายการ จาก Excel`, book);
   if (syncVersion[book] === undefined) syncVersion[book] = 0;
   syncVersion[book]++;
   writeDB(db);
@@ -518,7 +554,7 @@ app.post('/api/users/save', (req, res) => {
     actionText = `เพิ่มผู้ใช้งานใหม่: ${username} (Role: ${role})`;
   }
 
-  const log = logAction(adminUsername, actionText);
+  const log = logAction(db, adminUsername, actionText);
   writeDB(db);
 
   broadcast({
@@ -554,7 +590,7 @@ app.post('/api/users/delete', (req, res) => {
 
   db.users.splice(userIndex, 1);
   
-  const log = logAction(adminUsername, `ลบผู้ใช้งาน: ${deletedUser.username}`);
+  const log = logAction(db, adminUsername, `ลบผู้ใช้งาน: ${deletedUser.username}`);
   writeDB(db);
 
   broadcast({

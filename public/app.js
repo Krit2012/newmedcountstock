@@ -1,3 +1,7 @@
+// Book code -> display label. Single source of truth for all book names.
+const BOOK_LABELS = { CW: 'CW-NORMAL', CD: 'CD-MED', CR: 'CD-RAMA' };
+function bookLabel(code) { return BOOK_LABELS[code] || code; }
+
 // State Variables
 let currentUser = "";
 let currentRole = "user";
@@ -70,6 +74,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (loginBookSelect) {
     loginBookSelect.value = currentBook;
   }
+  applyBookTheme();
 
   // Always connect WebSocket first so we get the users list immediately!
   initWebSocket();
@@ -194,11 +199,9 @@ function loginSuccess() {
   roleBadge.style.backgroundColor = currentRole === 'admin' ? 'var(--secondary-light)' : 'var(--primary-light)';
   roleBadge.style.color = currentRole === 'admin' ? 'var(--secondary)' : 'var(--primary-hover)';
 
-  // Update book display in header
-  const bookDisplay = document.getElementById('headerBookDisplay');
-  if (bookDisplay) {
-    bookDisplay.textContent = currentBook === 'CW' ? 'CW-Normal' : 'CD-Special';
-  }
+  // Update book display in header (dropdown for admin, static text for staff)
+  updateHeaderBookDisplay();
+  applyBookTheme();
 
   // Hide dashboard tab for normal users
   document.getElementById('tabDashboard').style.display = currentRole === 'admin' ? 'block' : 'none';
@@ -217,6 +220,62 @@ function loginSuccess() {
   if (!ws || ws.readyState !== WebSocket.OPEN) {
     initWebSocket();
   }
+}
+
+// Reflect current book in header: admin gets a switchable dropdown, staff gets static label
+function updateHeaderBookDisplay() {
+  const label = bookLabel(currentBook);
+  const bookDisplay = document.getElementById('headerBookDisplay');
+  const bookSelect = document.getElementById('headerBookSelect');
+  const isAdmin = currentRole === 'admin';
+  if (bookDisplay) {
+    bookDisplay.textContent = label;
+    bookDisplay.style.display = isAdmin ? 'none' : 'inline-block';
+  }
+  if (bookSelect) {
+    bookSelect.value = currentBook;
+    bookSelect.style.display = isAdmin ? 'inline-block' : 'none';
+  }
+}
+
+// Apply book-specific theme accent (CW=green, CD=orange) so active book is obvious
+function applyBookTheme() {
+  document.documentElement.setAttribute('data-book', currentBook);
+}
+
+// Login screen: preview book theme live when dropdown changes (before login)
+function onLoginBookChange(book) {
+  if (!book) return;
+  currentBook = book;
+  localStorage.setItem('newmed_book', currentBook);
+  applyBookTheme();
+}
+
+// Admin: switch book in place without re-login
+function switchBook(book) {
+  if (!book || book === currentBook) return;
+
+  if (dirtyProductNos.size > 0) {
+    const ok = confirm("⚠️ มีข้อมูลการนับที่ยังไม่ได้บันทึก หากสลับ Book ข้อมูลที่ยังไม่บันทึกจะหายไป ต้องการดำเนินการต่อหรือไม่?");
+    if (!ok) {
+      const bookSelect = document.getElementById('headerBookSelect');
+      if (bookSelect) bookSelect.value = currentBook;
+      return;
+    }
+  }
+
+  currentBook = book;
+  localStorage.setItem('newmed_book', currentBook);
+  const loginBookSelect = document.getElementById('loginBookSelect');
+  if (loginBookSelect) loginBookSelect.value = currentBook;
+
+  dirtyProductNos.clear();
+  updateUnsavedBanner();
+  currentSyncVersion = 0;
+
+  updateHeaderBookDisplay();
+  applyBookTheme();
+  fetchInitialData();
 }
 
 function logout() {
@@ -1306,22 +1365,77 @@ function updateAdminSettings() {
     });
 }
 
-// Reset stock counts or rebuild entire system
+// Clear all products for the current book (header). Requires confirmation.
 function triggerSystemReset() {
-  const confirmWipe = confirm("⚠️ คุณแน่ใจหรือไม่ว่าต้องการรีเซ็ตข้อมูลระบบ?\n\n- กด 'ตกลง' เพื่อรีเซ็ตค่ากลับเป็นสินค้าทดลองตัวอย่างจากระบบ\n- กด 'ยกเลิก' เพื่อล้างข้อมูลตัวเลขนับสินค้าเท่านั้น แต่คงรายการสินค้าที่อิมพอร์ตไว้");
+  const label = bookLabel(currentBook);
+  const ok = confirm(`⚠️ ยืนยันการล้างข้อมูลสินค้าทั้งหมดของ Book ${label}?\n\nรายการสินค้าทั้งหมดของ Book นี้จะถูกลบถาวร และไม่สามารถกู้คืนได้\n\n• กด 'ตกลง (OK)' เพื่อล้างข้อมูล\n• กด 'ยกเลิก (Cancel)' เพื่อยกเลิก`);
+  if (!ok) return;
 
+  // Require password (PIN) confirmation before performing the irreversible reset
+  openResetPasswordModal();
+}
+
+function openResetPasswordModal() {
+  const modal = document.getElementById('resetPasswordModal');
+  if (!modal) return;
+  const input = document.getElementById('resetPasswordInput');
+  const errEl = document.getElementById('resetPasswordError');
+  if (input) input.value = '';
+  if (errEl) { errEl.style.display = 'none'; errEl.textContent = ''; }
+  modal.style.display = 'flex';
+  if (input) setTimeout(() => input.focus(), 50);
+}
+
+function closeResetPasswordModal() {
+  const modal = document.getElementById('resetPasswordModal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function confirmResetWithPassword() {
+  const input = document.getElementById('resetPasswordInput');
+  const errEl = document.getElementById('resetPasswordError');
+  const enteredPin = input ? input.value.trim() : '';
+
+  const showErr = (msg) => {
+    if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; }
+  };
+
+  if (!enteredPin) { showErr('⚠️ กรุณากรอกรหัสผ่าน'); return; }
+
+  // Fetch the latest users so the PIN check matches the current database state
+  try {
+    const response = await fetch('/api/data?book=' + encodeURIComponent(currentBook));
+    if (response.ok) {
+      const data = await response.json();
+      if (data && data.users) users = data.users || [];
+    }
+  } catch (err) {
+    console.warn("Could not fetch latest users on reset confirm, using local cache:", err);
+  }
+
+  const userRecord = users.find(u => u.username.toLowerCase() === currentUser.toLowerCase());
+  const dbPin = userRecord && userRecord.pin ? String(userRecord.pin).trim() : "";
+  if (!userRecord || enteredPin !== dbPin) {
+    showErr('⚠️ รหัสผ่านไม่ถูกต้อง กรุณาลองใหม่');
+    if (input) { input.value = ''; input.focus(); }
+    return;
+  }
+
+  closeResetPasswordModal();
+
+  const label = bookLabel(currentBook);
   fetch('/api/reset', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       username: currentUser,
-      clearCountsOnly: !confirmWipe,
+      clearAllProducts: true,
       book: currentBook
     })
   })
     .then(res => res.json())
     .then(data => {
-      alert("🟢 ดำเนินการรีเซ็ตระบบและซิงโครไนซ์ข้อมูลเรียบร้อยแล้ว!");
+      alert(`🟢 ล้างข้อมูลสินค้าทั้งหมดของ Book ${label} เรียบร้อยแล้ว!`);
       fetchInitialData();
     });
 }

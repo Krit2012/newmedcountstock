@@ -233,8 +233,11 @@ export function writeDB(data) {
   }
 }
 
-export function logAction(username, action, book = "CW") {
-  const db = readDB();
+// Append a log entry to the caller's in-memory db. Caller is responsible for
+// persisting via writeDB(db). (Does NOT read/write the DB itself — doing so
+// would clobber the caller's pending changes, or be clobbered by them.)
+export function logAction(db, username, action, book = "CW") {
+  if (!db.logs) db.logs = [];
   const newLog = {
     id: db.logs.length > 0 ? Math.max(...db.logs.map(l => l.id)) + 1 : 1,
     username,
@@ -247,6 +250,5 @@ export function logAction(username, action, book = "CW") {
   if (db.logs.length > 100) {
     db.logs.shift();
   }
-  writeDB(db);
   return newLog;
 }

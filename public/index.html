@@ -17,6 +17,8 @@
       const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const theme = savedTheme || (prefersDark ? 'dark' : 'light');
       document.documentElement.setAttribute('data-theme', theme);
+      const savedBook = localStorage.getItem('newmed_book') || 'CW';
+      document.documentElement.setAttribute('data-book', savedBook);
     })();
   </script>
 </head>
@@ -40,14 +42,15 @@
         <img src="logo.jpg" alt="NewMed Logo" style="width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 12px; box-shadow: var(--shadow-md);">
         <h1>NewMed Stock Count</h1>
         <p>ระบบนับสต๊อกสินค้าคลังยาแบบเรียลไทม์</p>
-        <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: 6px;">เวอร์ชัน: v1.6.4 (ล่าสุด)</span>
+        <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: 6px;">เวอร์ชัน: v1.6.9 (ล่าสุด)</span>
       </div>
       
       <form id="loginForm" onsubmit="event.preventDefault();">
         <div class="form-group">
-          <select id="loginBookSelect" class="input-field" required>
-            <option value="CW">CW-Normal</option>
-            <option value="CD">CD-Special</option>
+          <select id="loginBookSelect" class="input-field" required onchange="onLoginBookChange(this.value)">
+            <option value="CW">CW-NORMAL</option>
+            <option value="CD">CD-MED</option>
+            <option value="CR">CD-RAMA</option>
           </select>
         </div>
 
@@ -75,9 +78,14 @@
           <div>
             <div class="brand-title-container">
               <span class="brand-title">NewMed Stock Count</span>
-              <span id="headerBookDisplay">CW-Normal</span>
+              <span id="headerBookDisplay">CW-NORMAL</span>
+              <select id="headerBookSelect" onchange="switchBook(this.value)" style="display: none;" title="สลับ Book">
+                <option value="CW">CW-NORMAL</option>
+                <option value="CD">CD-MED</option>
+                <option value="CR">CD-RAMA</option>
+              </select>
             </div>
-            <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: -2px;">เวอร์ชัน: v1.6.4</span>
+            <span style="font-size: 11px; color: var(--text-muted); display: block; margin-top: -2px;">เวอร์ชัน: v1.6.9</span>
           </div>
         </div>
         
@@ -360,7 +368,7 @@
                 📥 ส่งออกรายงาน (.xlsx)
               </button>
               <button class="btn btn-danger" onclick="triggerSystemReset()" style="justify-content: center; height: 46px;">
-                🔄 ล้าง/กู้ข้อมูลใหม่
+                🗑️ ล้างข้อมูลสินค้า
               </button>
             </div>
           </div>
@@ -506,6 +514,30 @@
         <div style="display: flex; gap: 10px; margin-top: 20px;">
           <button type="submit" class="btn btn-secondary" style="flex: 1; justify-content: center; height: 42px;">💾 บันทึกสินค้าเกิน</button>
           <button type="button" class="btn btn-outline" onclick="closeExcessModal()" style="height: 42px;">ยกเลิก</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Reset Password Confirmation Modal -->
+  <div id="resetPasswordModal" class="scanner-container">
+    <div class="scanner-box" style="max-width: 420px;">
+      <button class="scanner-close" onclick="closeResetPasswordModal()">✕</button>
+      <h3 style="margin-bottom: 15px; font-weight:700; display: flex; align-items: center; gap: 8px;">
+        🔒 ยืนยันตัวตนเพื่อล้างข้อมูล
+      </h3>
+      <p style="font-size:12.5px; color:var(--text-muted); margin-bottom: 15px;">
+        กรุณากรอกรหัสผ่าน (PIN) ของผู้ใช้งานที่เข้าสู่ระบบ เพื่อยืนยันการล้างข้อมูลถาวร
+      </p>
+      <form id="resetPasswordForm" onsubmit="event.preventDefault(); confirmResetWithPassword();">
+        <div class="form-group" style="margin-bottom: 12px;">
+          <label for="resetPasswordInput" style="font-weight: 600;">รหัสผ่าน (PIN):</label>
+          <input type="password" id="resetPasswordInput" class="input-field" placeholder="ระบุรหัสผ่านของคุณ..." autocomplete="off" required inputmode="numeric">
+        </div>
+        <div id="resetPasswordError" style="display:none; color:var(--danger, #dc2626); font-size:12.5px; margin-bottom: 10px; font-weight:600;"></div>
+        <div style="display: flex; gap: 10px; margin-top: 20px;">
+          <button type="submit" class="btn btn-danger" style="flex: 1; justify-content: center; height: 42px;">🗑️ ยืนยันล้างข้อมูล</button>
+          <button type="button" class="btn btn-outline" onclick="closeResetPasswordModal()" style="height: 42px;">ยกเลิก</button>
         </div>
       </form>
     </div>

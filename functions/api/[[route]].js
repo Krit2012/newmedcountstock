@@ -360,6 +360,14 @@ export async function onRequest(context) {
         return defaultVal;
       };
 
+      // Excel: =LEFT(TEXTAFTER(TRIM(name)," "),1) — first char of the word after first space.
+      // Robust to multiple/leading spaces (split on any whitespace run).
+      const deriveLocation = (name) => {
+        const parts = String(name || "").trim().split(/\s+/);
+        if (parts.length < 2 || !parts[1]) return "Zone-General";
+        return parts[1].charAt(0) || "Zone-General";
+      };
+
       // Insert products in batch statements
       const stmts = validProducts.map((p, index) => {
         const sysQty = getNum(p, ['systemQty', 'System Qty', 'จำนวนระบบ', 'จำนวนตามระบบ', 'Qty', 'จำนวน'], 0);
@@ -368,7 +376,11 @@ export async function onRequest(context) {
         
         const code = getStr(p, ['productCode', 'Product Code', 'SKU', 'รหัสสินค้า', 'รหัส'], `SKU-${1000 + index}`);
         const name = getStr(p, ['productName', 'Product Name', 'ชื่อสินค้า', 'รายการสินค้า', 'ชื่อ'], 'Unknown Product');
-        const loc = getStr(p, ['location', 'Location', 'สถานที่จัดเก็บ', 'สถานที่เก็บ', 'ชั้นวาง'], 'Zone-General');
+        // Location: CW -> use Excel "location" column as-is. CD (and others) -> derive from name.
+        // Derived: =LEFT(TEXTAFTER(TRIM(name)," "),1) — text after first space, first char.
+        const loc = book === "CW"
+          ? getStr(p, ['location', 'Location', 'ที่จัดเก็บ', 'ตำแหน่ง', 'โลเคชั่น'], "Zone-General")
+          : deriveLocation(name);
         const unitVal = getStr(p, ['unit', 'Unit', 'หน่วย', 'หน่วยนับ'], 'Pcs');
 
         return env.DB.prepare(
@@ -457,9 +469,32 @@ export async function onRequest(context) {
     // API POST /api/reset
     // ----------------------------------------------------
     if (path === "/api/reset" && method === "POST") {
-      const { username, clearCountsOnly, book = "CW" } = await request.json();
+      const { username, clearCountsOnly, clearAllProducts, book = "CW" } = await request.json();
       if (!username) {
         return resJson({ error: "Missing username" }, 400);
+      }
+
+      if (clearAllProducts) {
+        // Delete every product (and its barcodes) for this book, reset settings
+        await env.DB.prepare("DELETE FROM products WHERE book = ?").bind(book).run();
+        await env.DB.prepare("DELETE FROM product_barcode WHERE book = ?").bind(book).run();
+
+        await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, '1')").bind(`activeRound_${book}`).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'false')").bind(`round1Locked_${book}`).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'true')").bind(`round2Locked_${book}`).run();
+        await env.DB.prepare("UPDATE settings SET value = '1' WHERE key = ?").bind(`activeRound_${book}`).run();
+        await env.DB.prepare("UPDATE settings SET value = 'false' WHERE key = ?").bind(`round1Locked_${book}`).run();
+        await env.DB.prepare("UPDATE settings SET value = 'true' WHERE key = ?").bind(`round2Locked_${book}`).run();
+
+        const logText = `ล้างข้อมูลสินค้าทั้งหมดของ Book ${book}`;
+        const logTime = new Date().toISOString();
+        const logRes = await env.DB.prepare(
+          "INSERT INTO logs (username, action, timestamp, book) VALUES (?, ?, ?, ?) RETURNING *"
+        ).bind(username, logText, logTime, book).first();
+        const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: logText, timestamp: logTime };
+
+        await bumpSyncVersion(env, book);
+        return resJson({ success: true, log: returnLog });
       }
 
       if (clearCountsOnly) {
@@ -591,9 +626,10 @@ export async function onRequest(context) {
       ).bind(adminUsername, actionText, logTime).first();
       const returnLog = logRes ? { ...logRes, id: Number(logRes.id) } : { id: 999, username, action: actionText, timestamp: logTime };
 
-      // Bumping version for both books so users view updates immediately
+      // Bumping version for all books so users view updates immediately
       await bumpSyncVersion(env, "CW");
       await bumpSyncVersion(env, "CD");
+      await bumpSyncVersion(env, "CR");
 
       return resJson({ success: true, user: savedUser, log: returnLog });
     }

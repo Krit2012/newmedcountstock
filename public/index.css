@@ -66,6 +66,85 @@
   --shadow-premium: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(0, 0, 0, 0.3);
 }
 
+/* ===== Book Themes — CW=green, CD=orange. Background tinted per book & mode ===== */
+
+/* CW (green) — Light: soft mint, easy on the eyes */
+[data-book="CW"] {
+  --primary: #10b981;
+  --primary-hover: #059669;
+  --primary-light: #ecfdf5;
+  --primary-glow: rgba(16, 185, 129, 0.15);
+  --bg-app: #eefdf4;
+  --bg-card: #ffffff;
+  --bg-input: #e3fbef;
+  --border: #c9efdc;
+  --border-focus: #6ee7b7;
+}
+/* CW (green) — Dark: near-black with green tint */
+[data-book="CW"][data-theme="dark"] {
+  --primary-light: rgba(16, 185, 129, 0.16);
+  --bg-app: #06120c;
+  --bg-card: #0c1f15;
+  --bg-input: #11291c;
+  --border: #18412c;
+  --border-focus: #10b981;
+}
+
+/* CD (orange) — Light: soft warm, easy on the eyes */
+[data-book="CD"] {
+  --primary: #f97316;
+  --primary-hover: #ea580c;
+  --primary-light: #fff1e6;
+  --primary-glow: rgba(249, 115, 22, 0.15);
+  --bg-app: #fff7ef;
+  --bg-card: #ffffff;
+  --bg-input: #fdeede;
+  --border: #fad9bd;
+  --border-focus: #fdba74;
+}
+/* CD (orange) — Dark: near-black with orange tint */
+[data-book="CD"][data-theme="dark"] {
+  --primary: #f97316;
+  --primary-hover: #ea580c;
+  --primary-light: rgba(249, 115, 22, 0.16);
+  --bg-app: #140a03;
+  --bg-card: #21130a;
+  --bg-input: #2b1a0d;
+  --border: #45290f;
+  --border-focus: #f97316;
+}
+
+/* CR (blue) — Light: soft blue, easy on the eyes */
+[data-book="CR"] {
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-light: #eff6ff;
+  --primary-glow: rgba(37, 99, 235, 0.15);
+  --bg-app: #eff5ff;
+  --bg-card: #ffffff;
+  --bg-input: #e2edff;
+  --border: #c7dbfb;
+  --border-focus: #93b4f7;
+}
+/* CR (blue) — Dark: near-black with blue tint */
+[data-book="CR"][data-theme="dark"] {
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-light: rgba(37, 99, 235, 0.16);
+  --bg-app: #04080f;
+  --bg-card: #0a1424;
+  --bg-input: #0d1b30;
+  --border: #16294a;
+  --border-focus: #2563eb;
+}
+
+[data-book="CW"] #headerBookDisplay,
+[data-book="CW"] #headerBookSelect { color: #059669; }
+[data-book="CD"] #headerBookDisplay,
+[data-book="CD"] #headerBookSelect { color: #ea580c; }
+[data-book="CR"] #headerBookDisplay,
+[data-book="CR"] #headerBookSelect { color: #1d4ed8; }
+
 /* Smooth Transitions for Theme Change */
 body, header, main, section, .product-card, .workspace-controls, .input-field, .btn-logout, .modal-content, .login-card, .theme-toggle-btn-header {
   transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
@@ -463,6 +542,23 @@ body {
   display: inline-block;
 }
 
+#headerBookSelect {
+  color: #eab308;
+  font-family: 'Outfit', sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px 8px;
+  cursor: pointer;
+}
+#headerBookSelect:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-glow);
+}
+
 .user-info {
   display: flex;
   align-items: center;
@@ -765,8 +861,8 @@ body {
 }
 
 .loc-badge {
-  background-color: var(--secondary-light);
-  color: var(--secondary);
+  background-color: var(--secondary);
+  color: #ffffff;
   padding: 2px 6px;
   border-radius: 4px;
 }
